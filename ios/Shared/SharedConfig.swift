@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-// MARK: - 共享配置（App Group）
+// MARK: - 主 App 的本地配置与备份
 
 enum SharedConfig {
     static let fileName = "rotation.json"
@@ -26,16 +26,26 @@ enum SharedConfig {
         return encoder
     }
 
-    static func load() -> RotationConfig {
+    static func load(from url: URL) -> RotationConfig? {
         guard
-            let url = fileURL(),
             let data = try? Data(contentsOf: url),
             let config = try? decoder().decode(RotationConfig.self, from: data),
-            !config.maps.isEmpty
+            !config.maps.isEmpty, (60...86400).contains(config.secondsPerMap)
         else {
-            return .fallback
+            return nil
         }
         return config
+    }
+
+    static func load() -> RotationConfig {
+        if let url = fileURL(), let local = load(from: url) { return local }
+        // 仅迁移 0.1.0 原生签名的旧路径，避免误读其他 App 的同名文件。
+        if let storage = AppGroups.resolve(), storage.group == AppGroups.original,
+           let legacy = load(from: storage.root.appendingPathComponent(fileName)) {
+            save(legacy)
+            return legacy
+        }
+        return .fallback
     }
 
     @discardableResult
@@ -62,7 +72,7 @@ enum SharedConfig {
         guard let data = text.data(using: .utf8) else { return nil }
         guard
             let config = try? decoder().decode(RotationConfig.self, from: data),
-            !config.maps.isEmpty
+            !config.maps.isEmpty, (60...86400).contains(config.secondsPerMap)
         else {
             return nil
         }

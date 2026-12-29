@@ -118,6 +118,19 @@ enum RotationEngine {
         upcoming(at: now, config: config, count: 1).first
     }
 
+    /// 从此刻和每次实际换图时间生成条目，短时长时限制数量以控制组件内存。
+    static func widgetDates(at now: Date, config: RotationConfig) -> [Date] {
+        guard let current = slot(at: now, config: config) else { return [] }
+        let horizon = now.addingTimeInterval(24 * 3600)
+        var dates = [now]
+        var next = current.end
+        repeat {
+            dates.append(next)
+            next = next.addingTimeInterval(current.duration)
+        } while dates.count < 60 && next <= horizon
+        return dates
+    }
+
     /// 用户给出「当前是第 i 张，它将在 nextSwitchAt 结束」后反推锚点
     static func anchor(currentMapIndex: Int, nextSwitchAt: Date, secondsPerMap: Int) -> Date {
         let offset = Double((currentMapIndex + 1) * max(1, secondsPerMap))

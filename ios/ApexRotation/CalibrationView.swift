@@ -6,6 +6,7 @@ struct CalibrationView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedIndex = 0
     @State private var switchTime = Date()
@@ -29,6 +30,7 @@ struct CalibrationView: View {
                     orderSection
                     calibrationSection
                     durationSection
+                    widgetSection
                     dataSection
                 }
                 .padding(.horizontal, 16)
@@ -43,7 +45,13 @@ struct CalibrationView: View {
         .onChange(of: showDuration) { presented in
             if !presented { commitDuration() }
         }
-        .onAppear { loadCurrentState() }
+        .onAppear {
+            loadCurrentState()
+            store.checkWidgetReceipt()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { store.checkWidgetReceipt() }
+        }
     }
 
     // MARK: - 顶栏
@@ -320,6 +328,57 @@ struct CalibrationView: View {
         }
         .background(palette.page.ignoresSafeArea())
         .compactSheet()
+    }
+
+    // MARK: - 桌面小组件
+
+    private var widgetSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle("小组件同步")
+
+            card {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Label(store.widgetStatus.title, systemImage: widgetStatusIcon)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.ink1)
+                        Text(store.widgetStatus.detail)
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.ink2)
+                        if let group = store.widgetGroup {
+                            Text(group)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(palette.ink3)
+                                .textSelection(.enabled)
+                        }
+                        if store.localSaveFailed {
+                            Text("本地配置保存失败，请先复制配置备份。")
+                                .font(.system(size: 13))
+                                .foregroundStyle(palette.accent)
+                        }
+                    }
+                    .padding(14)
+                    divider
+                    dataRow("重新同步") { store.syncWidgets(force: true) }
+                }
+            }
+        }
+        .task(id: store.widgetStatus) {
+            // 只在校准页可见且等待回执时检查，离开页面即停止。
+            for _ in 0..<15 {
+                guard store.widgetStatus == .waiting else { return }
+                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+                store.checkWidgetReceipt()
+            }
+        }
+    }
+
+    private var widgetStatusIcon: String {
+        switch store.widgetStatus {
+        case .confirmed: return "checkmark.circle"
+        case .waiting, .uncalibrated: return "clock"
+        default: return "exclamationmark.triangle"
+        }
     }
 
     // MARK: - 数据

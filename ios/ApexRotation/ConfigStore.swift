@@ -1,6 +1,38 @@
 import Foundation
 import Combine
 import SwiftUI
+import WidgetKit
+
+enum WidgetSyncStatus: Equatable {
+    case missingExtension
+    case noGroup
+    case writeFailed
+    case uncalibrated
+    case waiting
+    case confirmed
+
+    var title: String {
+        switch self {
+        case .missingExtension: return "未安装小组件扩展"
+        case .noGroup: return "没有可用的共享组"
+        case .writeFailed: return "共享配置写入失败"
+        case .uncalibrated: return "等待校准"
+        case .waiting: return "已写入，等待小组件读取"
+        case .confirmed: return "小组件已读取当前配置"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .missingExtension: return "请在重签时保留小组件扩展。"
+        case .noGroup: return "请检查签名是否给主 App 和小组件授权了相同的 App Group。"
+        case .writeFailed: return "请检查地图配置、可用空间和共享目录权限后重试。"
+        case .uncalibrated: return "设置好轮换顺序和结束时间后，点「应用校准」。"
+        case .waiting: return "请先添加桌面小组件。系统可能延迟刷新，稍后可重新同步。"
+        case .confirmed: return "桌面会按系统安排的时间刷新。"
+        }
+    }
+}
 
 final class ConfigStore: ObservableObject {
     private static let themeKey = "themeMode"
@@ -8,6 +40,10 @@ final class ConfigStore: ObservableObject {
 
     @Published private(set) var config: RotationConfig
     @Published private(set) var themeMode: ThemeMode
+    @Published private(set) var widgetStatus: WidgetSyncStatus = .noGroup
+    @Published private(set) var widgetGroup: String?
+    @Published private(set) var localSaveFailed = false
+    private var lastRevision: UUID?
 
     init() {
         var loaded = SharedConfig.load()
@@ -23,6 +59,8 @@ final class ConfigStore: ObservableObject {
 
         let raw = UserDefaults.standard.string(forKey: Self.themeKey) ?? ThemeMode.system.rawValue
         self.themeMode = ThemeMode(rawValue: raw) ?? .system
+        // 从无小组件版本升级或重新签名后，首次打开就同步本地排程。
+        syncWidgets()
     }
 
     var isCalibrated: Bool {
@@ -60,7 +98,9 @@ final class ConfigStore: ObservableObject {
     }
 
     func setSecondsPerMap(_ seconds: Int) {
-        config.secondsPerMap = max(60, seconds)
+        let duration = max(60, seconds)
+        guard duration != config.secondsPerMap else { return }
+        config.secondsPerMap = duration
         persist()
     }
 
@@ -130,6 +170,38 @@ final class ConfigStore: ObservableObject {
 
     private func persist() {
         config.updatedAt = .now
-        SharedConfig.save(config)
+        localSaveFailed = !SharedConfig.save(config)
+        syncWidgets()
+    }
+
+    func syncWidgets(force: Bool = false) {
+        guard AppGroups.hasWidget else {
+            widgetGroup = nil
+            widgetStatus = .missingExtension
+            return
+        }
+        guard let storage = AppGroups.resolve() else {
+            widgetGroup = nil
+            widgetStatus = .noGroup
+            return
+        }
+        widgetGroup = storage.group
+        do {
+            let revision = try storage.publish(config, force: force)
+            let read = storage.wasRead(revision)
+            widgetStatus = isCalibrated ? (read ? .confirmed : .waiting) : .uncalibrated
+            if revision != lastRevision && !read {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            lastRevision = revision
+        } catch {
+            widgetStatus = .writeFailed
+        }
+    }
+
+    func checkWidgetReceipt() {
+        guard widgetStatus == .waiting, let revision = lastRevision,
+              AppGroups.resolve()?.wasRead(revision) == true else { return }
+        widgetStatus = .confirmed
     }
 }

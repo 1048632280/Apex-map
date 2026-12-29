@@ -88,14 +88,18 @@ struct WidgetLabel: View {
     }
 }
 
-struct UncalibratedWidgetView: View {
+struct WidgetIssueView: View {
+    let issue: WidgetIssue
+
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "exclamationmark.circle")
                 .font(.system(size: 18))
-            Text("打开 App 校准")
-                .font(.system(size: 11, weight: .medium))
+            Text(issue.rawValue)
+                .font(.system(size: 12, weight: .medium))
+                .multilineTextAlignment(.center)
         }
+        .padding(WidgetInset.value)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetBackground {
@@ -219,9 +223,11 @@ struct MediumSplitView: View {
                     Text(TimeFormat.clock.string(from: next.start))
                         .font(.system(size: 19, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.primary)
-                    Text(TimeFormat.relative(from: entry.date, to: next.start))
+                    Text("\(next.start, style: .relative)后")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .padding(.top, 1)
                 }
             }

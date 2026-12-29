@@ -276,8 +276,9 @@ struct MainView: View {
 
     private func footer() -> some View {
         let stamp = store.config.calibratedAt ?? store.config.updatedAt
+        let status = store.isCalibrated ? "\(TimeFormat.ago(from: Date(), to: stamp))校准" : "尚未校准"
         return HStack {
-            Text("每张 \(TimeFormat.duration(seconds: store.config.secondsPerMap)) · \(TimeFormat.ago(from: Date(), to: stamp))校准")
+            Text("每张 \(TimeFormat.duration(seconds: store.config.secondsPerMap)) · \(status)")
                 .font(.system(size: 11))
                 .foregroundStyle(palette.ink4)
                 .lineLimit(1)
