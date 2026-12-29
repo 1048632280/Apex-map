@@ -54,28 +54,34 @@ final class WidgetSyncTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let app = WidgetStorage(group: "group.test", root: root)
         let widget = WidgetStorage(group: "group.test", root: root)
-        XCTAssertEqual(widget.read(acknowledge: true), .failure(.missing))
+        XCTAssertEqual(widget.read(), .failure(.missing))
         var config = RotationConfig.fallback
-        _ = try app.publish(config)
-        XCTAssertEqual(widget.read(acknowledge: true), .failure(.uncalibrated))
+        let initial = try app.publish(config)
+        XCTAssertEqual(widget.read(), .failure(.uncalibrated))
+        widget.markSubmitted(initial, kind: .mediumSplit)
+        XCTAssertTrue(app.submittedKinds(for: initial).isEmpty)
         config.maps = Array(config.maps.prefix(3).reversed())
         config.calibrated = true
         let first = try app.publish(config)
-        XCTAssertEqual(try widget.read(acknowledge: false).get().maps, config.maps)
-        XCTAssertFalse(app.wasRead(first))
-        let result = try widget.read(acknowledge: true).get()
-        XCTAssertTrue(app.wasRead(first))
+        let result = try widget.read().get().config
+        XCTAssertEqual(result.maps, config.maps)
+        XCTAssertTrue(app.submittedKinds(for: first).isEmpty)
+        widget.markSubmitted(first, kind: .mediumSplit)
+        XCTAssertEqual(app.submittedKinds(for: first), [.mediumSplit])
         XCTAssertEqual(result.anchor, config.anchor)
         XCTAssertEqual(result.secondsPerMap, config.secondsPerMap)
         XCTAssertEqual(try app.publish(config), first)
         let forced = try app.publish(config, force: true)
         XCTAssertNotEqual(forced, first)
-        XCTAssertFalse(app.wasRead(forced))
+        XCTAssertTrue(app.submittedKinds(for: forced).isEmpty)
+        widget.markSubmitted(forced, kind: .mediumSplit)
+        widget.markSubmitted(first, kind: .mediumSplit)
+        XCTAssertEqual(app.submittedKinds(for: forced), [.mediumSplit])
         config.anchor = config.anchor.addingTimeInterval(900)
         XCTAssertNotEqual(try app.publish(config), forced)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("rotation.json").path))
         try Data("{}".utf8).write(to: app.directory.appendingPathComponent("rotation.json"))
-        XCTAssertEqual(widget.read(acknowledge: true), .failure(.unreadable))
+        XCTAssertEqual(widget.read(), .failure(.unreadable))
         config.secondsPerMap = 0
         XCTAssertThrowsError(try app.publish(config))
     }
@@ -89,7 +95,7 @@ final class WidgetSyncTests: XCTestCase {
         XCTAssertEqual(RotationEngine.slot(at: dates[1], config: config)?.map, config.maps[1])
         config.secondsPerMap = 300
         let short = RotationEngine.widgetDates(at: now, config: config)
-        XCTAssertEqual(short.count, 60)
+        XCTAssertEqual(short.count, 12)
         XCTAssertEqual(short[1], config.anchor.addingTimeInterval(1500))
     }
 }

@@ -9,7 +9,7 @@ enum WidgetSyncStatus: Equatable {
     case writeFailed
     case uncalibrated
     case waiting
-    case confirmed
+    case submitted([WidgetKind])
 
     var title: String {
         switch self {
@@ -17,8 +17,8 @@ enum WidgetSyncStatus: Equatable {
         case .noGroup: return "没有可用的共享组"
         case .writeFailed: return "共享配置写入失败"
         case .uncalibrated: return "等待校准"
-        case .waiting: return "已写入，等待小组件读取"
-        case .confirmed: return "小组件已读取当前配置"
+        case .waiting: return "等待小组件生成排程"
+        case .submitted: return "已向系统提交排程"
         }
     }
 
@@ -29,7 +29,9 @@ enum WidgetSyncStatus: Equatable {
         case .writeFailed: return "请检查地图配置、可用空间和共享目录权限后重试。"
         case .uncalibrated: return "设置好轮换顺序和结束时间后，点「应用校准」。"
         case .waiting: return "请先添加桌面小组件。系统可能延迟刷新，稍后可重新同步。"
-        case .confirmed: return "桌面会按系统安排的时间刷新。"
+        case .submitted(let kinds):
+            let styles = kinds.map(\.name).joined(separator: "、")
+            return "\(styles) 已提交当前排程。若桌面持续显示灰条，可试用下方的无图模式。"
         }
     }
 }
@@ -37,13 +39,16 @@ enum WidgetSyncStatus: Equatable {
 final class ConfigStore: ObservableObject {
     private static let themeKey = "themeMode"
     private static let durationMigratedKey = "durationMigratedTo270"
+    private static let textOnlyKey = "widgetTextOnly"
 
     @Published private(set) var config: RotationConfig
     @Published private(set) var themeMode: ThemeMode
     @Published private(set) var widgetStatus: WidgetSyncStatus = .noGroup
     @Published private(set) var widgetGroup: String?
+    @Published private(set) var widgetTextOnly = UserDefaults.standard.bool(forKey: ConfigStore.textOnlyKey)
+    @Published private(set) var lastRevision: UUID?
     @Published private(set) var localSaveFailed = false
-    private var lastRevision: UUID?
+    private var pendingMapEdit = false
 
     init() {
         var loaded = SharedConfig.load()
@@ -101,13 +106,12 @@ final class ConfigStore: ObservableObject {
         let duration = max(60, seconds)
         guard duration != config.secondsPerMap else { return }
         config.secondsPerMap = duration
-        persist()
+        persist(deferWidgetUpdate: !isCalibrated)
     }
 
     func moveMaps(from source: IndexSet, to destination: Int) {
         config.maps.move(fromOffsets: source, toOffset: destination)
         invalidateCalibration()
-        persist()
     }
 
     func toggleMap(_ map: MapEntry) {
@@ -118,7 +122,6 @@ final class ConfigStore: ObservableObject {
             config.maps.append(map)
         }
         invalidateCalibration()
-        persist()
     }
 
     func moveMap(from source: Int, to destination: Int) {
@@ -128,12 +131,17 @@ final class ConfigStore: ObservableObject {
         let map = config.maps.remove(at: source)
         config.maps.insert(map, at: destination)
         invalidateCalibration()
-        persist()
     }
 
     private func invalidateCalibration() {
         config.calibrated = false
         config.calibratedAt = nil
+        // 在校准页内拖动或增删地图时只保存到本地，避免系统先缓存一串未校准时间线。
+        persist(deferWidgetUpdate: true)
+    }
+
+    func finishMapEdits() {
+        if pendingMapEdit { syncWidgets() }
     }
 
     func reset() {
@@ -168,13 +176,25 @@ final class ConfigStore: ObservableObject {
 
     // MARK: - 持久化
 
-    private func persist() {
+    private func persist(deferWidgetUpdate: Bool = false) {
         config.updatedAt = .now
         localSaveFailed = !SharedConfig.save(config)
+        if deferWidgetUpdate {
+            pendingMapEdit = true
+            widgetStatus = .uncalibrated
+            return
+        }
         syncWidgets()
     }
 
+    func setWidgetTextOnly(_ value: Bool) {
+        widgetTextOnly = value
+        UserDefaults.standard.set(value, forKey: Self.textOnlyKey)
+        if isCalibrated { syncWidgets(force: true) }
+    }
+
     func syncWidgets(force: Bool = false) {
+        pendingMapEdit = false
         guard AppGroups.hasWidget else {
             widgetGroup = nil
             widgetStatus = .missingExtension
@@ -187,10 +207,10 @@ final class ConfigStore: ObservableObject {
         }
         widgetGroup = storage.group
         do {
-            let revision = try storage.publish(config, force: force)
-            let read = storage.wasRead(revision)
-            widgetStatus = isCalibrated ? (read ? .confirmed : .waiting) : .uncalibrated
-            if revision != lastRevision && !read {
+            let revision = try storage.publish(config, textOnly: widgetTextOnly, force: force)
+            let submitted = storage.submittedKinds(for: revision)
+            widgetStatus = isCalibrated ? (submitted.isEmpty ? .waiting : .submitted(submitted)) : .uncalibrated
+            if revision != lastRevision && submitted.isEmpty {
                 WidgetCenter.shared.reloadAllTimelines()
             }
             lastRevision = revision
@@ -200,8 +220,13 @@ final class ConfigStore: ObservableObject {
     }
 
     func checkWidgetReceipt() {
-        guard widgetStatus == .waiting, let revision = lastRevision,
-              AppGroups.resolve()?.wasRead(revision) == true else { return }
-        widgetStatus = .confirmed
+        switch widgetStatus {
+        case .waiting, .submitted: break
+        default: return
+        }
+        guard let revision = lastRevision, let storage = AppGroups.resolve() else { return }
+        let kinds = storage.submittedKinds(for: revision)
+        let status: WidgetSyncStatus = kinds.isEmpty ? .waiting : .submitted(kinds)
+        if status != widgetStatus { widgetStatus = status }
     }
 }

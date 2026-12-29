@@ -49,6 +49,7 @@ struct CalibrationView: View {
             loadCurrentState()
             store.checkWidgetReceipt()
         }
+        .onDisappear { store.finishMapEdits() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { store.checkWidgetReceipt() }
         }
@@ -359,14 +360,24 @@ struct CalibrationView: View {
                     }
                     .padding(14)
                     divider
+                    Toggle("小组件无图模式", isOn: Binding(
+                        get: { store.widgetTextOnly },
+                        set: { store.setWidgetTextOnly($0) }
+                    ))
+                    .tint(palette.accent)
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.ink1)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 46)
+                    divider
                     dataRow("重新同步") { store.syncWidgets(force: true) }
                 }
             }
         }
-        .task(id: store.widgetStatus) {
-            // 只在校准页可见且等待回执时检查，离开页面即停止。
+        .task(id: store.lastRevision) {
+            // 同一排程可能有多种样式陆续提交，离开校准页即停止检查。
             for _ in 0..<15 {
-                guard store.widgetStatus == .waiting else { return }
+                guard store.isCalibrated, store.lastRevision != nil else { return }
                 do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
                 store.checkWidgetReceipt()
             }
@@ -375,7 +386,7 @@ struct CalibrationView: View {
 
     private var widgetStatusIcon: String {
         switch store.widgetStatus {
-        case .confirmed: return "checkmark.circle"
+        case .submitted: return "paperplane"
         case .waiting, .uncalibrated: return "clock"
         default: return "exclamationmark.triangle"
         }

@@ -121,13 +121,13 @@ enum RotationEngine {
     /// 从此刻和每次实际换图时间生成条目，短时长时限制数量以控制组件内存。
     static func widgetDates(at now: Date, config: RotationConfig) -> [Date] {
         guard let current = slot(at: now, config: config) else { return [] }
-        let horizon = now.addingTimeInterval(24 * 3600)
+        let horizon = now.addingTimeInterval(12 * 3600)
         var dates = [now]
         var next = current.end
         repeat {
             dates.append(next)
             next = next.addingTimeInterval(current.duration)
-        } while dates.count < 60 && next <= horizon
+        } while dates.count < 12 && next <= horizon
         return dates
     }
 

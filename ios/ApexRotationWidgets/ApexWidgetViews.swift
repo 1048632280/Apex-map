@@ -1,6 +1,45 @@
 import SwiftUI
 import UIKit
 import WidgetKit
+#if WIDGET_TEST_HOST
+@testable import ApexRotation
+#endif
+
+struct RotationWidgetView: View {
+    let kind: WidgetKind
+    let entry: RotationEntry
+
+    var body: some View {
+        if let issue = entry.issue {
+            WidgetIssueView(issue: issue)
+        } else {
+            content.overlay(alignment: .topTrailing) {
+                if entry.sample {
+                    Text("示例")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.65), in: Capsule())
+                        .padding(6)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch kind {
+        case .smallCurrent: SmallCurrentView(entry: entry)
+        case .smallCountdown: SmallCountdownView(entry: entry)
+        case .smallNext: SmallNextView(entry: entry)
+        case .mediumSplit: MediumSplitView(entry: entry)
+        case .mediumDual: MediumDualView(entry: entry)
+        case .largeList: LargeListView(entry: entry)
+        case .largeOverlay: LargeOverlayView(entry: entry)
+        }
+    }
+}
 
 /// iOS 17 起系统会自动加组件内容边距，低版本需要自己补
 enum WidgetInset {
@@ -12,17 +51,17 @@ enum WidgetInset {
 // MARK: - 背景
 
 struct ArtBackground: View {
-    let base: String
+    let base: String?
     var strong: Bool = false
 
     var body: some View {
         ZStack {
-            if let image = MapArt.image(for: base) {
+            if let base, let image = MapArt.image(for: base) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
-                Color.black
+                Color(red: 0.18, green: 0.23, blue: 0.28)
             }
 
             LinearGradient(
@@ -127,7 +166,7 @@ struct SmallCurrentView: View {
         }
         .padding(WidgetInset.value)
         .widgetBackground {
-            ArtBackground(base: entry.current.map.art, strong: true)
+            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
         }
     }
 }
@@ -148,7 +187,7 @@ struct SmallCountdownView: View {
         }
         .padding(WidgetInset.value)
         .widgetBackground {
-            ArtBackground(base: entry.current.map.art, strong: true)
+            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
         }
     }
 }
@@ -176,7 +215,7 @@ struct SmallNextView: View {
         }
         .padding(WidgetInset.value)
         .widgetBackground {
-            ArtBackground(base: next?.map.art ?? "", strong: true)
+            ArtBackground(base: entry.artwork(for: next), strong: true)
         }
     }
 }
@@ -223,7 +262,7 @@ struct MediumSplitView: View {
                     Text(TimeFormat.clock.string(from: next.start))
                         .font(.system(size: 19, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.primary)
-                    Text("\(next.start, style: .relative)后")
+                    Text("\(TimeFormat.clock.string(from: next.end)) 结束")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -237,7 +276,7 @@ struct MediumSplitView: View {
             .background(Color(uiColor: .secondarySystemGroupedBackground))
         }
         .widgetBackground {
-            ArtBackground(base: entry.current.map.art)
+            ArtBackground(base: entry.artwork(for: entry.current))
         }
     }
 }
@@ -287,7 +326,7 @@ struct MediumDualView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
         .widgetBackground {
-            ArtBackground(base: entry.current.map.art, strong: true)
+            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
         }
     }
 }
@@ -303,7 +342,7 @@ struct LargeListView: View {
                 Color.clear
                     .frame(height: 206)
                     .overlay {
-                        ArtBackground(base: entry.current.map.art)
+                        ArtBackground(base: entry.artwork(for: entry.current))
                     }
                     .clipped()
 
@@ -322,7 +361,7 @@ struct LargeListView: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(entry.upcoming.prefix(3).enumerated()), id: \.element.id) { index, slot in
-                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: false)
+                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: false, textOnly: entry.textOnly)
                     if index < min(3, entry.upcoming.count) - 1 {
                         Rectangle()
                             .fill(Color(uiColor: .separator))
@@ -358,7 +397,7 @@ struct LargeOverlayView: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(entry.upcoming.prefix(3).enumerated()), id: \.element.id) { index, slot in
-                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: true)
+                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: true, textOnly: entry.textOnly)
                         .padding(.vertical, 1)
                     if index < min(3, entry.upcoming.count) - 1 {
                         Rectangle()
@@ -371,7 +410,7 @@ struct LargeOverlayView: View {
         }
         .padding(WidgetInset.value)
         .widgetBackground {
-            ArtBackground(base: entry.current.map.art, strong: true)
+            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
         }
     }
 }
@@ -382,6 +421,7 @@ struct WidgetSlotRow: View {
     let slot: RotationSlot
     let isNext: Bool
     let onArt: Bool
+    let textOnly: Bool
 
     private var timeColor: Color {
         onArt ? Color.white.opacity(0.7) : Color(uiColor: .secondaryLabel)
@@ -398,7 +438,7 @@ struct WidgetSlotRow: View {
                 .foregroundStyle(timeColor)
                 .frame(width: 34, alignment: .leading)
 
-            if let image = MapArt.image(for: slot.map.thumb) {
+            if !textOnly, let image = MapArt.image(for: slot.map.thumb) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
