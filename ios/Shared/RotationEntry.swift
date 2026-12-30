@@ -21,8 +21,8 @@ struct RotationEntry: TimelineEntry {
         self.isSample = isSample
     }
 
-    static func sample(at date: Date) -> RotationEntry {
-        RotationEntry(date: date, config: .sample, isSample: true)
+    static func sample(at date: Date, theme: ThemeMode = .system) -> RotationEntry {
+        RotationEntry(date: date, config: .sample, theme: theme, isSample: true)
     }
 
     static func snapshot(at date: Date, result: Result<RotationConfig, WidgetIssue>,
@@ -30,7 +30,8 @@ struct RotationEntry: TimelineEntry {
         switch result {
         case .success(let config): return RotationEntry(date: date, config: config, theme: theme)
         case .failure(let issue):
-            return preview ? .sample(at: date) : RotationEntry(date: date, config: .sample, issue: issue)
+            if preview { return .sample(at: date, theme: theme) }
+            return RotationEntry(date: date, config: .sample, theme: theme, issue: issue)
         }
     }
 }

@@ -122,9 +122,7 @@ struct TimeWheel: UIViewRepresentable {
             component == 0 ? source.field.hourCount : 60 / source.field.minuteStep
         }
 
-        func pickerView(_ pickerView: UIPickerView, widthForComponent component: Int) -> CGFloat {
-            106
-        }
+        func pickerView(_ pickerView: UIPickerView, widthForComponent component: Int) -> CGFloat { 106 }
 
         func pickerView(_ pickerView: UIPickerView, rowHeightForComponent component: Int) -> CGFloat { 38 }
 

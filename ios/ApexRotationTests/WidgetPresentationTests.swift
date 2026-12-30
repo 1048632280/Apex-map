@@ -105,8 +105,29 @@ final class WidgetPresentationTests: XCTestCase {
         try render(CalibrationView(store: ConfigStore()).environment(\.colorScheme, .dark),
                    size: size, name: "Calibration")
         for theme in [ThemeMode.light, .dark] {
-            let gallery = WidgetGallery(config: .sample, theme: .constant(theme)).environment(\.colorScheme, .dark)
-            try render(gallery, size: size, name: "Gallery-" + theme.rawValue)
+            let gallery = WidgetGallery(config: .sample, theme: .constant(theme))
+            try render(gallery.environment(\.colorScheme, .dark), size: size, name: "Gallery-" + theme.rawValue)
+            try render(gallery.environment(\.colorScheme, .light), size: size, name: "LightPage-" + theme.rawValue)
+        }
+    }
+
+    @MainActor
+    func testDurationWheelKeepsBothColumnsInSync() async throws {
+        var value = 270
+        let control = TimeWheel(field: .duration, minutes: Binding(get: { value }, set: { value = $0 }))
+        let coordinator = control.makeCoordinator()
+        let wheel = UIPickerView(frame: CGRect(x: 0, y: 0, width: 276, height: 180))
+        wheel.dataSource = coordinator
+        wheel.delegate = coordinator
+        wheel.reloadAllComponents()
+        XCTAssertEqual(wheel.numberOfComponents, 2)
+        XCTAssertEqual(wheel.numberOfRows(inComponent: 0), 13)
+        XCTAssertEqual(wheel.numberOfRows(inComponent: 1), 12)
+        for (hour, minute, expected) in [(4, 6, 270), (0, 0, 5), (1, 0, 60), (12, 11, 775)] {
+            wheel.selectRow(hour, inComponent: 0, animated: false)
+            wheel.selectRow(minute, inComponent: 1, animated: false)
+            coordinator.pickerView(wheel, didSelectRow: minute, inComponent: 1)
+            XCTAssertEqual(value, expected)
         }
     }
 

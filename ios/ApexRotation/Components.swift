@@ -19,8 +19,8 @@ struct CircleButtonStyle: ButtonStyle {
 }
 
 struct ThemeButton: View {
+    let scheme: ColorScheme
     let toggle: () -> Void
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

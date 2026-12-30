@@ -28,7 +28,7 @@ struct RotationProvider: TimelineProvider {
             }
             completion(Timeline(entries: entries, policy: .atEnd))
         case .failure:
-            let entry = RotationEntry.snapshot(at: now, result: result, preview: false)
+            let entry = RotationEntry.snapshot(at: now, result: result, preview: false, theme: theme)
             completion(Timeline(entries: [entry], policy: .after(now.addingTimeInterval(900))))
         }
     }

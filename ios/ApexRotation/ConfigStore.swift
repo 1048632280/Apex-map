@@ -31,9 +31,9 @@ final class ConfigStore: ObservableObject {
     }
 
     private func syncWidgets() {
-        guard let config, let storage = AppGroups.resolve() else { return }
+        guard let storage = AppGroups.resolve() else { return }
         do {
-            let changed = try storage.publish(config)
+            let changed = try config.map { try storage.publish($0) } ?? false
             let themeChanged = try storage.publishTheme(widgetTheme)
             if changed || themeChanged {
                 WidgetCenter.shared.reloadAllTimelines()

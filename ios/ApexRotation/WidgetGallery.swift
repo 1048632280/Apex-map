@@ -14,10 +14,9 @@ struct WidgetGallery: View {
         VStack(spacing: 0) {
             SheetTitle(text: "桌面小组件")
                 .overlay(alignment: .leading) {
-                    ThemeButton {
+                    ThemeButton(scheme: widgetScheme) {
                         theme = widgetScheme == .dark ? .light : .dark
                     }
-                    .environment(\.colorScheme, widgetScheme)
                     .buttonStyle(CircleButtonStyle())
                     .accessibilityLabel(widgetScheme == .dark ? "小组件切换到浅色" : "小组件切换到深色")
                     .padding(.top, 8)

@@ -112,7 +112,7 @@ struct Dashboard: View {
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
             Spacer()
-            ThemeButton(toggle: toggleTheme)
+            ThemeButton(scheme: scheme, toggle: toggleTheme)
         }
         .buttonStyle(CircleButtonStyle(onMap: true))
         .frame(height: 44)
