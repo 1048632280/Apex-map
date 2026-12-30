@@ -80,7 +80,7 @@ struct Dashboard: View {
                 palette.page.mask {
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0.39),
-                        .init(color: .black.opacity(0.54), location: 0.59),
+                        .init(color: .black.opacity(0.58), location: 0.57),
                         .init(color: .black.opacity(0.74), location: 0.76),
                         .init(color: .black, location: 1)
                     ], startPoint: .top, endPoint: .bottom)
@@ -101,8 +101,10 @@ struct Dashboard: View {
                 .accessibilityLabel("设置")
             Spacer()
             HStack(spacing: 7) {
-                Image("apex-icon-192").resizable().frame(width: 18, height: 18)
-                    .accessibilityHidden(true)
+                if let logo = UIImage(named: "apex-icon-192") {
+                    Image(uiImage: logo).resizable().frame(width: 18, height: 18)
+                        .accessibilityHidden(true)
+                }
                 Text("APEX MAP")
                     .font(.system(size: 12, weight: .black))
                     .kerning(1.7)
@@ -125,6 +127,7 @@ struct Dashboard: View {
                 Text("当前地图").font(.footnote.weight(.semibold)).kerning(1)
             }
             .foregroundStyle(palette.accent)
+            .shadow(color: palette.page, radius: 3)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(current.map.name)
                     .font(.system(size: compact ? 32 : 38, weight: .bold))
@@ -177,18 +180,25 @@ private struct ScaleBar: View {
     let palette: Palette
 
     var body: some View {
-        Canvas { context, size in
-            let width = size.width - 4
-            let position = width * progress
-            for index in 0...60 {
-                let x = CGFloat(index) / 60 * width
-                let height: CGFloat = index.isMultiple(of: 5) ? 16 : 9
-                let rect = CGRect(x: x + 1, y: (size.height - height) / 2, width: 2, height: height)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1),
-                             with: .color(x <= position ? palette.accent : palette.track))
+        LinearGradient(stops: [
+            .init(color: palette.accent, location: progress),
+            .init(color: palette.track, location: progress)
+        ], startPoint: .leading, endPoint: .trailing)
+        .mask {
+            Canvas { context, size in
+                for index in 0...60 {
+                    let x = CGFloat(index) / 60 * (size.width - 4)
+                    let height: CGFloat = index.isMultiple(of: 5) ? 16 : 9
+                    let rect = CGRect(x: x + 1, y: (size.height - height) / 2, width: 2, height: height)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(.white))
+                }
             }
-            let marker = CGRect(x: position, y: 0, width: 4, height: size.height)
-            context.fill(Path(roundedRect: marker, cornerRadius: 2), with: .color(palette.ink))
+        }
+        .overlay {
+            GeometryReader { proxy in
+                Capsule().fill(palette.ink).frame(width: 4)
+                    .offset(x: (proxy.size.width - 4) * progress)
+            }
         }
         .accessibilityHidden(true)
     }

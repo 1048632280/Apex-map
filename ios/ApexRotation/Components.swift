@@ -30,7 +30,9 @@ struct ThemeButton: View {
         } label: {
             ZStack {
                 Image(systemName: "sun.max").opacity(dark ? 1 : 0)
-                Image(systemName: "moon").opacity(dark ? 0 : 1)
+                Image(systemName: "moon")
+                    .rotationEffect(.degrees(reduceMotion ? 0 : -180))
+                    .opacity(dark ? 0 : 1)
             }
             .rotationEffect(.degrees(dark || reduceMotion ? 0 : 180))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: dark)

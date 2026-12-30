@@ -6,7 +6,6 @@ struct MapPicker: View {
     let numbered: Bool
     let choose: (MapEntry) -> Void
     @Environment(\.colorScheme) private var scheme
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -137,11 +136,13 @@ struct DurationPicker: View {
             Picker("小时", selection: hours) {
                 ForEach(0...12, id: \.self) { Text("\($0) 小时") }
             }
+            .frame(maxWidth: .infinity).clipped()
             Picker("分钟", selection: minutes) {
                 ForEach(Array(stride(from: seconds < 3600 ? 5 : 0, to: 60, by: 5)), id: \.self) {
                     Text("\($0) 分")
                 }
             }
+            .frame(maxWidth: .infinity).clipped()
         }
         .pickerStyle(.wheel)
     }

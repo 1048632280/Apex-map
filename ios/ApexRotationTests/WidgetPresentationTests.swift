@@ -45,7 +45,6 @@ final class WidgetPresentationTests: XCTestCase {
 
     @MainActor
     func testAllWidgetStyles() async throws {
-        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
         let now = Date()
         let config = RotationConfig(maps: [.district, .stormPoint, .olympus],
                                     secondsPerMap: RotationConfig.defaultDuration,
@@ -69,7 +68,6 @@ final class WidgetPresentationTests: XCTestCase {
 
     @MainActor
     func testDashboardInBothThemesAndCompactSize() async throws {
-        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
         let start = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12,
                                                                              day: 30, hour: 14)))
         let config = RotationConfig(maps: [.district, .stormPoint, .olympus],
@@ -83,7 +81,6 @@ final class WidgetPresentationTests: XCTestCase {
 
     @MainActor
     func testMapSelection() async throws {
-        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
         let maps = RotationConfig.sample.maps
         let current = MapPicker(maps: maps, selected: [.district], numbered: false) { _ in }
         let season = MapPicker(maps: MapEntry.allCases, selected: maps, numbered: true) { _ in }
@@ -97,12 +94,33 @@ final class WidgetPresentationTests: XCTestCase {
                    size: CGSize(width: 390, height: 346), name: "MapPicker-light")
     }
 
-    @available(iOS 16.0, *)
+    @MainActor
+    func testCalibrationAndGalleryLayout() async throws {
+        let size = CGSize(width: 390, height: 700)
+        try render(CalibrationView(store: ConfigStore()).environment(\.colorScheme, .dark),
+                   size: size, name: "Calibration")
+        try render(WidgetGallery(config: .sample, scheme: .light), size: size, name: "Gallery")
+    }
+
     @MainActor
     private func render(_ view: some View, size: CGSize, name: String) throws {
-        let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
-        renderer.scale = 2
-        let image = try XCTUnwrap(renderer.uiImage, name)
+        // 时间进度条和滚轮使用系统控件，挂载到窗口后连同 SwiftUI 内容一起绘制。
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = try XCTUnwrap(scene.windows.first(where: \.isKeyWindow))
+        let host = UIHostingController(rootView: view.frame(width: size.width, height: size.height).ignoresSafeArea())
+        if #available(iOS 16.4, *) { host.safeAreaRegions = [] }
+        let surface = try XCTUnwrap(host.view)
+        surface.backgroundColor = .clear
+        surface.frame = CGRect(origin: .zero, size: size)
+        window.addSubview(surface)
+        defer { host.view.removeFromSuperview() }
+        surface.layoutIfNeeded()
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            XCTAssertTrue(surface.drawHierarchy(in: surface.bounds, afterScreenUpdates: true), name)
+        }
         XCTAssertEqual(image.size, size)
         let attachment = XCTAttachment(image: image)
         attachment.name = name

@@ -194,7 +194,11 @@ struct WidgetScale: View {
     var body: some View {
         if #available(iOS 16.0, *) {
             // 使用系统时间进度，刻度随倒计时前进，无需定时唤醒扩展。
-            ProgressView(timerInterval: slot.start...slot.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+            ProgressView(timerInterval: slot.start...slot.end, countsDown: false) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
+            }
                 .progressViewStyle(.linear)
                 .labelsHidden()
                 .tint(color)
