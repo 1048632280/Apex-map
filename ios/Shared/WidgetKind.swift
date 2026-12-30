@@ -20,10 +20,10 @@ enum WidgetKind: String, CaseIterable {
         switch self {
         case .smallCurrent: return "当前地图"
         case .smallCountdown: return "极简倒计时"
-        case .mediumSplit: return "分栏轮换"
-        case .mediumDual: return "双地图"
+        case .mediumSplit: return "当前与下一张"
+        case .mediumDual: return "双图对照"
         case .largeList: return "轮换时间线"
-        case .largeOverlay: return "沉浸排程"
+        case .largeOverlay: return "全景排程"
         }
     }
 }

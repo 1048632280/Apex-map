@@ -63,6 +63,11 @@ final class WidgetPresentationTests: XCTestCase {
             let view = RotationWidgetView(kind: kind, entry: entry)
             try render(view.environment(\.colorScheme, .dark), size: size, name: kind.rawValue + "-dark")
             try render(view.environment(\.colorScheme, .light), size: size, name: kind.rawValue + "-light")
+            let narrow = CGSize(width: size.width - 20, height: size.height - 20)
+            let longNames = RotationConfig(maps: [.kingsCanyon, .worldsEdge, .olympus],
+                                           secondsPerMap: 46500, anchor: now.addingTimeInterval(-60))
+            let compact = RotationWidgetView(kind: kind, entry: RotationEntry(date: now, config: longNames))
+            try render(compact.environment(\.colorScheme, .dark), size: narrow, name: kind.rawValue + "-compact")
         }
     }
 
@@ -99,7 +104,31 @@ final class WidgetPresentationTests: XCTestCase {
         let size = CGSize(width: 390, height: 700)
         try render(CalibrationView(store: ConfigStore()).environment(\.colorScheme, .dark),
                    size: size, name: "Calibration")
-        try render(WidgetGallery(config: .sample, scheme: .light), size: size, name: "Gallery")
+        for theme in [ThemeMode.light, .dark] {
+            let gallery = WidgetGallery(config: .sample, theme: .constant(theme)).environment(\.colorScheme, .dark)
+            try render(gallery, size: size, name: "Gallery-" + theme.rawValue)
+        }
+    }
+
+    @MainActor
+    func testExpandedTimeWheels() async throws {
+        let now = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30,
+                                                                          hour: 23, minute: 35)))
+        var draft = CalibrationDraft(config: nil, now: now)
+        draft.end = now.addingTimeInterval(2700)
+        for width in [CGFloat(320), 390] {
+            let scheme: ColorScheme = width == 320 ? .light : .dark
+            let palette = Palette.forScheme(scheme)
+            for field in [TimeField.end, .duration] {
+                let view = CalibrationTimes(draft: .constant(draft), field: .constant(field))
+                    .padding(.horizontal, 22)
+                    .background(palette.panel)
+                    .foregroundStyle(palette.ink)
+                    .environment(\.colorScheme, scheme)
+                try render(view, size: CGSize(width: width, height: 302),
+                           name: (field == .end ? "End-" : "Duration-") + String(Int(width)))
+            }
+        }
     }
 
     @MainActor

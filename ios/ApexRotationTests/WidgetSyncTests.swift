@@ -67,6 +67,22 @@ final class WidgetSyncTests: XCTestCase {
         XCTAssertEqual(widget.read(), .failure(.unreadable))
     }
 
+    func testThemeUpdatesDoNotAlterRotation() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = WidgetStorage(root: root)
+        let widget = WidgetStorage(root: root)
+        XCTAssertEqual(widget.theme, .system)
+        XCTAssertTrue(try app.publish(.sample))
+        for theme in [ThemeMode.dark, .light] {
+            XCTAssertTrue(try app.publishTheme(theme))
+            XCTAssertFalse(try app.publishTheme(theme))
+            let snapshot = RotationEntry.snapshot(at: .now, result: widget.read(), preview: false, theme: widget.theme)
+            XCTAssertEqual(snapshot.theme, theme)
+            XCTAssertEqual(try widget.read().get(), .sample)
+        }
+    }
+
     func testConfigValidation() throws {
         let anchor = RotationConfig.sample.anchor
         let bad = [

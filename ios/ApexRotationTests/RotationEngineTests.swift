@@ -126,6 +126,19 @@ final class RotationEngineTests: XCTestCase {
         XCTAssertNil(draft.configuration(at: now))
     }
 
+    func testWheelRangesAndMinuteSteps() {
+        XCTAssertEqual(TimeField.end.minutes(hourRow: 0, minuteRow: 0), 0)
+        XCTAssertEqual(TimeField.end.minutes(hourRow: 23, minuteRow: 59), 1439)
+        XCTAssertEqual(TimeField.duration.minutes(hourRow: 0, minuteRow: 0), 5)
+        XCTAssertEqual(TimeField.duration.minutes(hourRow: 4, minuteRow: 6), 270)
+        for hour in 0..<TimeField.duration.hourCount {
+            for minute in 0..<12 {
+                let duration = TimeField.duration.minutes(hourRow: hour, minuteRow: minute)
+                XCTAssertTrue(RotationConfig.durations.contains(duration * 60))
+            }
+        }
+    }
+
     func testNextSwitchAfterMidnight() throws {
         let calendar = Calendar.current
         let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 30,

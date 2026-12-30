@@ -109,41 +109,13 @@ struct SeasonEditor: View {
                 save(maps)
                 dismiss()
             }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(maps.isEmpty)
-                .padding(.vertical, 12)
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(maps.isEmpty)
+            .padding(.vertical, 12)
         }
         .padding(.horizontal, 22)
         .foregroundStyle(palette.ink)
         .tint(palette.accent)
         .background(palette.panel.ignoresSafeArea())
-    }
-}
-
-struct DurationPicker: View {
-    @Binding var seconds: Int
-
-    private var hours: Binding<Int> {
-        Binding(get: { seconds / 3600 }, set: { seconds = max(300, $0 * 3600 + seconds % 3600) })
-    }
-
-    private var minutes: Binding<Int> {
-        Binding(get: { seconds % 3600 / 60 }, set: { seconds = seconds / 3600 * 3600 + $0 * 60 })
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Picker("小时", selection: hours) {
-                ForEach(0...12, id: \.self) { Text("\($0) 小时") }
-            }
-            .frame(maxWidth: .infinity).clipped()
-            Picker("分钟", selection: minutes) {
-                ForEach(Array(stride(from: seconds < 3600 ? 5 : 0, to: 60, by: 5)), id: \.self) {
-                    Text("\($0) 分")
-                }
-            }
-            .frame(maxWidth: .infinity).clipped()
-        }
-        .pickerStyle(.wheel)
     }
 }

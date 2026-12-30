@@ -3,56 +3,74 @@ import WidgetKit
 
 struct WidgetGallery: View {
     let config: RotationConfig?
-    @State var scheme: ColorScheme
+    @Binding var theme: ThemeMode
+    @Environment(\.colorScheme) private var pageScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var palette: Palette { .forScheme(scheme) }
+    private var palette: Palette { .forScheme(pageScheme) }
+    private var widgetScheme: ColorScheme { theme.colorScheme ?? pageScheme }
 
     var body: some View {
         VStack(spacing: 0) {
             SheetTitle(text: "桌面小组件")
                 .overlay(alignment: .leading) {
-                    ThemeButton { scheme = scheme == .dark ? .light : .dark }
-                        .buttonStyle(CircleButtonStyle())
-                        .padding(.top, 8)
+                    ThemeButton {
+                        theme = widgetScheme == .dark ? .light : .dark
+                    }
+                    .environment(\.colorScheme, widgetScheme)
+                    .buttonStyle(CircleButtonStyle())
+                    .accessibilityLabel(widgetScheme == .dark ? "小组件切换到浅色" : "小组件切换到深色")
+                    .padding(.top, 8)
                 }
+                .padding(.horizontal, 20)
             TimelineView(.everyMinute) { context in
                 let entry = config.map { RotationEntry(date: context.date, config: $0) }
                     ?? .sample(at: context.date)
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
                         section("小号", family: .systemSmall, entry: entry)
                         section("中号", family: .systemMedium, entry: entry)
                         section("大号", family: .systemLarge, entry: entry)
                     }
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 24)
                 }
             }
         }
-        .padding(.horizontal, 20)
         .foregroundStyle(palette.ink)
         .background(palette.page.ignoresSafeArea())
-        .environment(\.colorScheme, scheme)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: scheme)
     }
 
     private func section(_ title: String, family: WidgetFamily, entry: RotationEntry) -> some View {
-        let small = family == .systemSmall
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: small ? 2 : 1)
+        let kinds = WidgetKind.allCases.filter { $0.family == family }
         return VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.secondary)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(WidgetKind.allCases.filter { $0.family == family }, id: \.self) { kind in
-                    Color.clear
-                        .aspectRatio(small ? 1 : family == .systemMedium ? 2.14 : 0.955, contentMode: .fit)
-                        .overlay { RotationWidgetView(kind: kind, entry: entry) }
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .shadow(color: .black.opacity(scheme == .dark ? 0.18 : 0.09), radius: 4, y: 2)
-                        .accessibilityLabel(kind.name)
+            if family == .systemSmall {
+                HStack(spacing: 14) {
+                    ForEach(kinds, id: \.self) { preview($0, entry: entry, ratio: 1) }
+                }
+            } else {
+                ForEach(kinds, id: \.self) {
+                    preview($0, entry: entry, ratio: family == .systemMedium ? 2.14 : 0.955)
                 }
             }
         }
         .padding(.top, 6)
+    }
+
+    private func preview(_ kind: WidgetKind, entry: RotationEntry, ratio: CGFloat) -> some View {
+        let outline = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return Color.clear
+            .aspectRatio(ratio, contentMode: .fit)
+            .overlay {
+                RotationWidgetView(kind: kind, entry: entry)
+                    .environment(\.colorScheme, widgetScheme)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: widgetScheme)
+            }
+            .clipShape(outline)
+            .overlay(outline.strokeBorder(palette.rule, lineWidth: 0.5))
+            .shadow(color: .black.opacity(pageScheme == .dark ? 0.14 : 0.07), radius: 4, y: 2)
+            .accessibilityLabel(kind.name)
     }
 }

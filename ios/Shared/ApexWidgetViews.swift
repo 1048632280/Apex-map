@@ -5,165 +5,55 @@ struct RotationWidgetView: View {
     let kind: WidgetKind
     let entry: RotationEntry
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var palette: Palette { .forScheme(scheme) }
-    private var current: RotationSlot { entry.current }
-    private var next: RotationSlot { entry.upcoming[0] }
 
     var body: some View {
-        Group {
-            if let issue = entry.issue {
-                Label(issue.rawValue, systemImage: "exclamationmark.circle")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(palette.secondary)
-                    .padding(14)
-            } else {
-                content
-                    .id(current.start)
-                    .transition(.opacity)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: current.start)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(WidgetBackground {
-            if entry.issue == nil { artwork } else { palette.panel }
-        })
-        .overlay(alignment: .topTrailing) {
-            if entry.isSample {
-                Text("示例")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(.black.opacity(0.65), in: Capsule())
-                    .padding(6)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var artwork: some View {
-        switch kind {
-        case .smallCountdown:
-            palette.panel.overlay {
-                MapImage(resource: current.map.thumb)
-                    .mask(LinearGradient(colors: [.clear, .black.opacity(0.12), .black],
-                                         startPoint: .center, endPoint: .bottom))
-            }
-        case .mediumDual:
-            GeometryReader { proxy in
-                let width = proxy.size.width
-                ZStack {
-                    MapImage(resource: current.map.thumb)
-                        .frame(width: width * 0.64)
-                        .frame(width: width, alignment: .leading)
-                    MapImage(resource: next.map.thumb)
-                        .frame(width: width * 0.64)
-                        .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading,
-                                             endPoint: UnitPoint(x: 0.42, y: 0.5)))
-                        .frame(width: width, alignment: .trailing)
-                    shade
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(palette.ink)
+            .overlay(alignment: .topTrailing) {
+                if entry.isSample {
+                    Text("示例")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(.black.opacity(0.65), in: Capsule())
+                        .padding(8)
                 }
             }
-        case .largeList:
-            palette.panel
-        case .largeOverlay:
-            MapImage(resource: current.map.thumb)
-                .overlay(LinearGradient(colors: [.black.opacity(0.65), .black.opacity(0.18),
-                                                 .black.opacity(0.73), .black.opacity(0.92)],
-                                        startPoint: .top, endPoint: .bottom))
-        case .smallCurrent, .mediumSplit:
-            MapImage(resource: current.map.thumb).overlay(shade)
-        }
-    }
-
-    private var shade: some View {
-        LinearGradient(colors: [.black.opacity(0.04), .black.opacity(0.38), .black.opacity(0.91)],
-                       startPoint: .top, endPoint: .bottom)
+            .modifier(WidgetSurface(color: palette.panel))
     }
 
     @ViewBuilder
     private var content: some View {
-        switch kind {
-        case .smallCurrent:
-            currentInfo
-        case .smallCountdown:
-            VStack(alignment: .leading, spacing: 6) {
-                Text(current.map.name).font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(palette.accent)
-                WidgetTimer(slot: current, size: 31)
-                WidgetScale(slot: current, color: palette.accent)
-                Spacer(minLength: 0)
+        if let issue = entry.issue {
+            Label(issue.rawValue, systemImage: "exclamationmark.circle")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(palette.secondary)
+                .padding(14)
+        } else {
+            switch kind {
+            case .smallCurrent, .smallCountdown:
+                SmallMapWidgetView(current: entry.current, minimal: kind == .smallCountdown)
+            case .mediumSplit, .mediumDual:
+                MediumMapWidgetView(current: entry.current, next: entry.upcoming[0], paired: kind == .mediumDual)
+            case .largeList, .largeOverlay:
+                WidgetSchedule(entry: entry, panoramic: kind == .largeOverlay)
             }
-            .foregroundStyle(palette.ink)
-            .padding(15)
-        case .mediumSplit:
-            HStack(spacing: 0) {
-                currentInfo
-                VStack(alignment: .leading, spacing: 4) {
-                    caption("下一张", color: palette.secondary)
-                    Text(next.map.name).font(.system(size: 18, weight: .bold))
-                    Spacer(minLength: 5)
-                    Text(TimeFormat.clock.string(from: next.start))
-                        .font(.system(size: 26, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(palette.accent)
-                    Text("\(TimeFormat.clock.string(from: next.end)) 结束")
-                        .font(.system(size: 12)).foregroundStyle(palette.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(palette.panel)
-                .foregroundStyle(palette.ink)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-        case .mediumDual:
-            HStack(alignment: .bottom, spacing: 4) {
-                currentInfo
-                VStack(alignment: .trailing, spacing: 3) {
-                    caption("下一张", color: .white.opacity(0.85))
-                    Text(next.map.name).font(.system(size: 20, weight: .bold))
-                    Text(TimeFormat.clock.string(from: next.start))
-                        .font(.system(size: 23, weight: .medium)).monospacedDigit()
-                }
-                .padding(15)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .foregroundStyle(.white)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-        case .largeList, .largeOverlay:
-            WidgetSchedule(entry: entry, immersive: kind == .largeOverlay)
         }
-    }
-
-    private var currentInfo: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Spacer(minLength: 0)
-            HStack(spacing: 5) {
-                Circle().fill(Palette.dark.accent).frame(width: 6, height: 6)
-                caption("当前地图", color: .white.opacity(0.9))
-            }
-            Text(current.map.name).font(.system(size: 20, weight: .bold))
-            WidgetTimer(slot: current, size: 23)
-        }
-        .lineLimit(1).minimumScaleFactor(0.7)
-        .foregroundStyle(.white)
-        .padding(15)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-    }
-
-    private func caption(_ title: String, color: Color) -> some View {
-        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
     }
 }
 
-private struct WidgetBackground<Background: View>: ViewModifier {
-    @ViewBuilder let background: () -> Background
+// 只把底色交给系统，地图与文字始终处于同一内容层。
+private struct WidgetSurface: ViewModifier {
+    let color: Color
 
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *), Bundle.main.bundleURL.pathExtension == "appex" {
-            content.containerBackground(for: .widget) { background() }
+            content.containerBackground(for: .widget) { color }
         } else {
-            content.background { background() }
+            content.background(color)
         }
     }
 }
@@ -180,38 +70,65 @@ struct WidgetTimer: View {
                 Text(slot.end, style: .timer)
             }
         }
-        .font(.system(size: size, weight: .medium))
+        .font(.system(size: size, weight: .semibold, design: .rounded))
         .monospacedDigit()
         .lineLimit(1)
-        .minimumScaleFactor(0.65)
+        .minimumScaleFactor(0.64)
+        .accessibilityLabel("剩余时间")
     }
 }
 
-struct WidgetScale: View {
+struct WidgetProgress: View {
     let slot: RotationSlot
-    let color: Color
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if #available(iOS 16.0, *) {
-            // 使用系统时间进度，刻度随倒计时前进，无需定时唤醒扩展。
-            ProgressView(timerInterval: slot.start...slot.end, countsDown: false) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
-            }
-                .progressViewStyle(.linear)
-                .labelsHidden()
-                .tint(color)
-                .frame(height: 10)
-                .scaleEffect(x: 1, y: 2)
-                .mask {
-                    HStack(spacing: 3) {
-                        ForEach(0..<21, id: \.self) { _ in
-                            Capsule()
-                        }
-                    }
+        let palette = Palette.forScheme(scheme)
+        VStack(spacing: 5) {
+            if #available(iOS 16.0, *) {
+                ProgressView(timerInterval: slot.start...slot.end, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
                 }
+                .progressViewStyle(.linear)
+                .tint(palette.accent)
                 .accessibilityHidden(true)
+            }
+            HStack {
+                Text(TimeFormat.clock.string(from: slot.start))
+                Spacer()
+                Text(TimeFormat.clock.string(from: slot.end))
+            }
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondary)
         }
+    }
+}
+
+struct MapThumbnail: View {
+    let map: MapEntry
+    var radius: CGFloat = 10
+
+    var body: some View {
+        MapImage(resource: map.thumb)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+struct MapBadge: View {
+    let title: String
+    var active = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if active { Circle().fill(Palette.dark.accent).frame(width: 6, height: 6) }
+            Text(title).font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.black.opacity(0.6), in: Capsule())
     }
 }

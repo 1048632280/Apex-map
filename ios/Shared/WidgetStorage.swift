@@ -21,6 +21,22 @@ struct WidgetStorage {
         return true
     }
 
+    private var themeURL: URL {
+        url.deletingLastPathComponent().appendingPathComponent("theme")
+    }
+
+    var theme: ThemeMode {
+        guard let value = try? String(contentsOf: themeURL, encoding: .utf8),
+              let theme = ThemeMode(rawValue: value) else { return .system }
+        return theme
+    }
+
+    func publishTheme(_ value: ThemeMode) throws -> Bool {
+        if theme == value { return false }
+        try SharedConfig.write(Data(value.rawValue.utf8), to: themeURL)
+        return true
+    }
+
     func read() -> Result<RotationConfig, WidgetIssue> {
         do {
             return .success(try SharedConfig.decode(Data(contentsOf: url)))

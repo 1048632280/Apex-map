@@ -4,7 +4,11 @@ import WidgetKit
 private extension WidgetKind {
     var configuration: some WidgetConfiguration {
         StaticConfiguration(kind: rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: self, entry: entry)
+            if let scheme = entry.theme.colorScheme {
+                RotationWidgetView(kind: self, entry: entry).environment(\.colorScheme, scheme)
+            } else {
+                RotationWidgetView(kind: self, entry: entry)
+            }
         }
         .configurationDisplayName(name)
         .contentMarginsDisabled()

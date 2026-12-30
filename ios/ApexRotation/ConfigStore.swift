@@ -5,8 +5,15 @@ import WidgetKit
 final class ConfigStore: ObservableObject {
     @Published private(set) var config: RotationConfig?
     @Published var error: String?
+    @Published var widgetTheme: ThemeMode {
+        didSet {
+            UserDefaults.standard.set(widgetTheme.rawValue, forKey: "widgetTheme")
+            syncWidgets()
+        }
+    }
 
     init() {
+        widgetTheme = UserDefaults.standard.string(forKey: "widgetTheme").flatMap(ThemeMode.init(rawValue:)) ?? .system
         config = try? SharedConfig.decode(Data(contentsOf: SharedConfig.localURL()))
         syncWidgets()
     }
@@ -26,7 +33,9 @@ final class ConfigStore: ObservableObject {
     private func syncWidgets() {
         guard let config, let storage = AppGroups.resolve() else { return }
         do {
-            if try storage.publish(config) {
+            let changed = try storage.publish(config)
+            let themeChanged = try storage.publishTheme(widgetTheme)
+            if changed || themeChanged {
                 WidgetCenter.shared.reloadAllTimelines()
             }
         } catch {
