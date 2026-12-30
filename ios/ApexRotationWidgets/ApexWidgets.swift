@@ -6,11 +6,11 @@ import WidgetKit
 struct SmallCurrentWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.smallCurrent
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("地图大图、名称和剩余时间。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemSmall])
     }
 }
@@ -18,11 +18,11 @@ struct SmallCurrentWidget: Widget {
 struct SmallCountdownWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.smallCountdown
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("超大数字，一眼看到还剩多久。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemSmall])
     }
 }
@@ -30,11 +30,11 @@ struct SmallCountdownWidget: Widget {
 struct SmallNextWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.smallNext
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("下一张地图的大图和切换时间。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemSmall])
     }
 }
@@ -42,11 +42,11 @@ struct SmallNextWidget: Widget {
 struct MediumSplitWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.mediumSplit
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("左边当前地图大图，右边下一张。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemMedium])
     }
 }
@@ -54,11 +54,11 @@ struct MediumSplitWidget: Widget {
 struct MediumDualWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.mediumDual
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("一整张地图大图，左右分栏。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemMedium])
     }
 }
@@ -66,11 +66,11 @@ struct MediumDualWidget: Widget {
 struct LargeListWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.largeList
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("上方当前地图大图，下方接下来三张。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemLarge])
     }
 }
@@ -78,11 +78,11 @@ struct LargeListWidget: Widget {
 struct LargeOverlayWidget: Widget {
     var body: some WidgetConfiguration {
         let kind = WidgetKind.largeOverlay
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider(kind: kind)) { entry in
+        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
             RotationWidgetView(kind: kind, entry: entry)
         }
         .configurationDisplayName(kind.name)
-        .description("整张大图，信息压在底部。")
+        .contentMarginsDisabled()
         .supportedFamilies([.systemLarge])
     }
 }

@@ -1,104 +1,88 @@
 import SwiftUI
-import WidgetKit
 import XCTest
 @testable import ApexRotation
 
 final class WidgetPresentationTests: XCTestCase {
-    private func temporaryStorage() -> WidgetStorage {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        return WidgetStorage(group: "group.test", root: root)
-    }
-
-    func testFirstPreviewThenCalibrationAndDesktop() throws {
-        let storage = temporaryStorage()
-        let provider = RotationProvider(kind: .mediumSplit)
-        var config = RotationConfig.fallback
-        let date = config.anchor.addingTimeInterval(60)
-        let initial = try storage.publish(config)
-        let preview = provider.snapshot(at: date, storage: storage, preview: true)
-        XCTAssertTrue(preview.sample)
-        XCTAssertNil(preview.issue)
-        provider.submit(at: date, storage: storage, preview: false) { timeline in
-            XCTAssertEqual(timeline.entries.first?.issue, .uncalibrated)
-            XCTAssertEqual(timeline.entries.first?.sample, false)
-        }
-        XCTAssertTrue(storage.submittedKinds(for: initial).isEmpty)
-
-        config.calibrated = true
-        config.maps.reverse()
-        let revision = try storage.publish(config)
-        let actual = provider.snapshot(at: date, storage: storage, preview: true)
-        XCTAssertEqual(actual.current.map, config.maps[0])
-        XCTAssertFalse(actual.sample)
-        provider.submit(at: date, storage: storage, preview: true) { timeline in
-            XCTAssertEqual(timeline.entries.first?.current.map, config.maps[0])
-        }
-        XCTAssertTrue(storage.submittedKinds(for: revision).isEmpty)
-        provider.submit(at: date, storage: storage, preview: false) { timeline in
-            XCTAssertTrue(storage.submittedKinds(for: revision).isEmpty)
-            XCTAssertEqual(timeline.entries.count, 3)
-            for (index, entry) in timeline.entries.enumerated() {
-                XCTAssertNil(entry.issue)
-                XCTAssertFalse(entry.sample)
-                XCTAssertEqual(entry.current.map, config.maps[index])
-                XCTAssertEqual(entry.upcoming.first?.map, config.maps[index + 1])
-                XCTAssertEqual(entry.artwork(for: entry.current), config.maps[index].thumb)
-            }
-        }
-        XCTAssertEqual(storage.submittedKinds(for: revision), [.mediumSplit])
-        RotationProvider(kind: .smallNext).submit(at: date, storage: storage, preview: false) { _ in }
-        XCTAssertEqual(storage.submittedKinds(for: revision), [.smallNext, .mediumSplit])
-    }
-
-    func testNoGroupIsOnlyIllustrativeInGallery() {
-        let provider = RotationProvider(kind: .mediumSplit)
-        XCTAssertTrue(provider.snapshot(at: .now, storage: nil, preview: true).sample)
-        XCTAssertEqual(provider.snapshot(at: .now, storage: nil, preview: false).issue, .noGroup)
-        provider.submit(at: .now, storage: nil, preview: false) { timeline in
-            XCTAssertEqual(timeline.entries.first?.issue, .noGroup)
-        }
-    }
-
-    @MainActor
-    func testRenderAllStylesWithAndWithoutArtwork() async throws {
-        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
-        let storage = temporaryStorage()
-        var config = RotationConfig.fallback
-        config.calibrated = true
+    func testGalleryUsesSamplesOnlyWhenNoRealData() throws {
         let now = Date()
-        config.anchor = now.addingTimeInterval(-600)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = WidgetStorage(root: root)
+        for issue in [WidgetIssue.noGroup, .uncalibrated, .unreadable] {
+            let gallery = RotationEntry.snapshot(at: now, result: .failure(issue), preview: true)
+            XCTAssertTrue(gallery.isSample)
+            XCTAssertNil(gallery.issue)
+            let desktop = RotationEntry.snapshot(at: now, result: .failure(issue), preview: false)
+            XCTAssertFalse(desktop.isSample)
+            XCTAssertEqual(desktop.issue, issue)
+        }
 
-        // 验证全部六张地图的解码尺寸，避免将主 App 的全尺寸图带回扩展。
+        let config = RotationConfig(maps: [.olympus, .worldsEdge], secondsPerMap: 600,
+                                    anchor: now.addingTimeInterval(-60))
+        XCTAssertTrue(try storage.publish(config))
+        for preview in [true, false] {
+            let entry = RotationEntry.snapshot(at: now, result: storage.read(), preview: preview)
+            XCTAssertFalse(entry.isSample)
+            XCTAssertNil(entry.issue)
+            XCTAssertEqual(entry.current.map, .olympus)
+            XCTAssertEqual(entry.upcoming.map(\.map), [.worldsEdge, .olympus, .worldsEdge])
+        }
+    }
+
+    func testMapAssetsAndWidgetMemoryBudget() throws {
+        XCTAssertEqual(MapEntry.district.name, "电力区")
+        XCTAssertNotNil(UIImage(named: "apex-icon-192"))
         var decodedBytes = 0
-        for map in config.maps {
+        for map in MapEntry.allCases {
+            XCTAssertNotNil(MapArt.image(for: map.art))
             let image = try XCTUnwrap(MapArt.image(for: map.thumb)?.cgImage)
             XCTAssertLessThanOrEqual(image.width, 480)
             decodedBytes += image.bytesPerRow * image.height
         }
         XCTAssertLessThan(decodedBytes, 4 * 1024 * 1024)
-        for textOnly in [false, true] {
-            let revision = try storage.publish(config, textOnly: textOnly)
-            let payload = try storage.read().get()
-            XCTAssertEqual(payload.revision, revision)
-            let entry = RotationEntry.make(at: now, payload: payload)
-            XCTAssertEqual(entry.artwork(for: entry.current) == nil, textOnly)
-            XCTAssertEqual(entry.current.map, config.maps[0])
-            XCTAssertEqual(entry.upcoming.first?.map, config.maps[1])
-            for kind in WidgetKind.allCases {
-                let size: CGSize
-                switch kind {
-                case .smallCurrent, .smallCountdown, .smallNext: size = CGSize(width: 158, height: 158)
-                case .mediumSplit, .mediumDual: size = CGSize(width: 338, height: 158)
-                case .largeList, .largeOverlay: size = CGSize(width: 338, height: 354)
-                }
-                let content = RotationWidgetView(kind: kind, entry: entry)
-                    .frame(width: size.width, height: size.height)
-                let renderer = ImageRenderer(content: content)
-                renderer.scale = 1
-                let result = try XCTUnwrap(renderer.uiImage, kind.rawValue)
-                XCTAssertEqual(result.size, size)
+    }
+
+    @MainActor
+    func testAllWidgetStyles() async throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
+        let entry = RotationEntry(date: .now, config: .sample)
+        XCTAssertEqual(WidgetKind.allCases.count, 7)
+        for kind in WidgetKind.allCases {
+            let size: CGSize
+            switch kind {
+            case .smallCurrent, .smallCountdown, .smallNext: size = CGSize(width: 158, height: 158)
+            case .mediumSplit, .mediumDual: size = CGSize(width: 338, height: 158)
+            case .largeList, .largeOverlay: size = CGSize(width: 338, height: 354)
             }
+            let view = RotationWidgetView(kind: kind, entry: entry)
+            try render(view, size: size, name: kind.rawValue)
         }
+    }
+
+    @MainActor
+    func testDashboardInBothThemesAndCompactSize() async throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
+        let start = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12,
+                                                                             day: 30, hour: 14)))
+        let config = RotationConfig(maps: [.district, .stormPoint, .olympus],
+                                    secondsPerMap: RotationConfig.defaultDuration, anchor: start)
+        let view = Dashboard(config: config, now: start.addingTimeInterval(10044), open: { _ in }, toggleTheme: {})
+        let size = CGSize(width: 390, height: 763)
+        try render(view.environment(\.colorScheme, .dark), size: size, name: "Home-dark")
+        try render(view.environment(\.colorScheme, .light), size: size, name: "Home-light")
+        try render(view.environment(\.colorScheme, .dark), size: CGSize(width: 375, height: 647), name: "Home-SE")
+    }
+
+    @available(iOS 16.0, *)
+    @MainActor
+    private func render(_ view: some View, size: CGSize, name: String) throws {
+        let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+        renderer.scale = 2
+        let image = try XCTUnwrap(renderer.uiImage, name)
+        XCTAssertEqual(image.size, size)
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

@@ -13,10 +13,6 @@ enum AppGroups {
         return (main, main.appendingPathComponent("PlugIns/ApexRotationWidgets.appex"))
     }()
 
-    static var hasWidget: Bool {
-        FileManager.default.fileExists(atPath: bundles.widget.path)
-    }
-
     // 安装期间签名不会变化。仅缓存候选列表，临时访问失败时允许重新获取容器。
     private static let candidates = ordered(app: groups(in: bundles.app), widget: groups(in: bundles.widget))
 
@@ -29,7 +25,7 @@ enum AppGroups {
     static func select(_ ids: [String], container: (String) -> URL?) -> WidgetStorage? {
         for id in ids {
             if let root = container(id) {
-                return WidgetStorage(group: id, root: root)
+                return WidgetStorage(root: root)
             }
         }
         return nil

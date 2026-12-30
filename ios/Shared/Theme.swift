@@ -1,11 +1,7 @@
 import SwiftUI
 
-// MARK: - 明暗
-
-enum ThemeMode: String, Codable, CaseIterable {
-    case system
-    case light
-    case dark
+enum ThemeMode: String {
+    case system, light, dark
 
     var colorScheme: ColorScheme? {
         switch self {
@@ -14,60 +10,29 @@ enum ThemeMode: String, Codable, CaseIterable {
         case .dark: return .dark
         }
     }
-
-    var toggled: ThemeMode {
-        switch self {
-        case .dark: return .light
-        case .light: return .dark
-        case .system: return .dark
-        }
-    }
 }
-
-// MARK: - 色板（Kelivo 的 SurfaceLadder 映射）
 
 struct Palette {
     let page: Color
-    let card: Color
-    let fill: Color
-    let hairline: Color
-    let ink1: Color
-    let ink2: Color
-    let ink3: Color
-    let ink4: Color
+    let panel: Color
+    let ink: Color
+    let secondary: Color
     let accent: Color
     let onAccent: Color
-    let accentContainer: Color
-    let onAccentContainer: Color
+    let track: Color
+
+    var rule: Color { secondary.opacity(0.24) }
+    var fill: Color { secondary.opacity(0.13) }
 
     static let light = Palette(
-        page: Color(hex: 0xF7F7F7),
-        card: Color(hex: 0xFEFEFE),
-        fill: Color(hex: 0xEBEBEB),
-        hairline: Color.black.opacity(0.06),
-        ink1: Color(hex: 0x202020),
-        ink2: Color(hex: 0x202020).opacity(0.72),
-        ink3: Color(hex: 0x202020).opacity(0.50),
-        ink4: Color(hex: 0x202020).opacity(0.30),
-        accent: Color(hex: 0xB3262E),
-        onAccent: .white,
-        accentContainer: Color(hex: 0xFFDAD9),
-        onAccentContainer: Color(hex: 0x410007)
+        page: Color(hex: 0xf7fafb), panel: .white,
+        ink: Color(hex: 0x112337), secondary: Color(hex: 0x4c6074),
+        accent: Color(hex: 0x006f73), onAccent: .white, track: Color(hex: 0xabc1cc)
     )
-
     static let dark = Palette(
-        page: Color(hex: 0x121213),
-        card: Color(hex: 0x2A2A2B),
-        fill: Color(hex: 0x373738),
-        hairline: Color.white.opacity(0.08),
-        ink1: Color(hex: 0xF9F9F9),
-        ink2: Color(hex: 0xF9F9F9).opacity(0.72),
-        ink3: Color(hex: 0xF9F9F9).opacity(0.50),
-        ink4: Color(hex: 0xF9F9F9).opacity(0.30),
-        accent: Color(hex: 0xFFB4B8),
-        onAccent: Color(hex: 0x5F1116),
-        accentContainer: Color(hex: 0x7F2A2F),
-        onAccentContainer: Color(hex: 0xFFDAD9)
+        page: Color(hex: 0x0b0f1b), panel: Color(hex: 0x161d2c),
+        ink: Color(hex: 0xf7f9ff), secondary: Color(hex: 0xadb6ca),
+        accent: Color(hex: 0x73ecda), onAccent: Color(hex: 0x062c27), track: Color(hex: 0x3a465e)
     )
 
     static func forScheme(_ scheme: ColorScheme) -> Palette {
@@ -75,52 +40,23 @@ struct Palette {
     }
 }
 
-// MARK: - 字号阶梯
-
-enum TypeScale {
-    static let title = Font.system(size: 22, weight: .bold)
-    static let mapName = Font.system(size: 32, weight: .heavy)
-    static let section = Font.system(size: 13, weight: .semibold)
-    static let body = Font.system(size: 15, weight: .regular)
-    static let name = Font.system(size: 17, weight: .semibold)
-    static let label = Font.system(size: 12, weight: .regular)
-    static let badge = Font.system(size: 11, weight: .semibold)
-    static let metric = Font.system(size: 26, weight: .semibold, design: .monospaced)
-}
-
-// MARK: - 工具
-
-extension Color {
+private extension Color {
     init(hex: UInt32) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: 1
-        )
+        self.init(.sRGB, red: Double(hex >> 16) / 255,
+                  green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
     }
 }
 
-struct CardBackground: ViewModifier {
-    let palette: Palette
-    var radius: CGFloat = 12
-    var bordered = true
+struct MapImage: View {
+    let resource: String
 
-    func body(content: Content) -> some View {
-        content
-            .background(palette.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                if bordered {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(palette.hairline, lineWidth: 1)
-                }
+    var body: some View {
+        Color.clear.overlay {
+            if let image = MapArt.image(for: resource) {
+                Image(uiImage: image).resizable().scaledToFill()
             }
-    }
-}
-
-extension View {
-    func card(_ palette: Palette, radius: CGFloat = 12, bordered: Bool = true) -> some View {
-        modifier(CardBackground(palette: palette, radius: radius, bordered: bordered))
+        }
+        .clipped()
+        .accessibilityHidden(true)
     }
 }

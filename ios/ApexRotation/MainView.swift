@@ -1,342 +1,237 @@
 import SwiftUI
-import UIKit
-
-enum BrandAsset {
-    static let logo: UIImage? = {
-        guard let url = Bundle.main.url(forResource: "apex-icon-192", withExtension: "png") else {
-            return nil
-        }
-        return UIImage(contentsOfFile: url.path)
-    }()
-}
-
-// MARK: - 主界面（固定一屏，不滚动）
 
 struct MainView: View {
     @StateObject private var store = ConfigStore()
-    @State private var showCalibration = false
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var palette: Palette { .forScheme(colorScheme) }
+    @AppStorage("themeMode") private var theme: ThemeMode = .system
+    @Environment(\.colorScheme) private var scheme
+    @State private var page: HomePage?
 
     var body: some View {
-        // 15 秒一次重建外层，用于跨换图边界时切换当前地图；
-        // 倒计时本身由 hero 内部的 1 秒时间线负责。
-        TimelineView(.periodic(from: .now, by: 15)) { _ in
-            GeometryReader { proxy in
-                layout(size: proxy.size)
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Dashboard(config: store.config, now: context.date, open: { page = $0 }) {
+                theme = (theme.colorScheme ?? scheme) == .dark ? .light : .dark
             }
         }
-        .background(palette.page.ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.3), value: colorScheme)
-        .preferredColorScheme(store.themeMode.colorScheme)
-        .sheet(isPresented: $showCalibration) {
-            CalibrationView(store: store)
+        .preferredColorScheme(theme.colorScheme)
+        .sheet(item: $page) { destination in
+            switch destination {
+            case .settings:
+                CalibrationView(store: store)
+            case .schedule, .map:
+                if let config = store.config {
+                    ScheduleView(config: config, map: destination.selectedMap)
+                }
+            }
         }
         .task {
-            if !store.isCalibrated {
-                showCalibration = true
-            }
+            if store.config == nil { page = .settings }
         }
     }
+}
 
-    // MARK: - 尺寸策略
+enum HomePage: Identifiable {
+    case settings, schedule, map(MapEntry)
 
-    private struct Metrics {
-        let size: CGSize
-
-        var horizontal: CGFloat { size.width < 360 ? 14 : 18 }
-        var gap: CGFloat { size.height < 620 ? 8 : (size.height < 720 ? 10 : 12) }
-        var top: CGFloat { 2 }
-        var bottom: CGFloat { 8 }
-        /// 屏幕越矮，下面列出的排程越少，保证首页永远装得下
-        var listRows: Int {
-            if size.height < 620 { return 2 }
-            if size.height < 720 { return 3 }
-            return 4
-        }
+    var selectedMap: MapEntry? {
+        if case .map(let entry) = self { return entry }
+        return nil
     }
 
-    private func layout(size: CGSize) -> some View {
-        let metrics = Metrics(size: size)
-        let slots = store.upcoming(at: .now, count: 2 + metrics.listRows)
+    var id: String {
+        switch self {
+        case .settings: return "settings"
+        case .schedule: return "schedule"
+        case .map(let entry): return entry.id
+        }
+    }
+}
 
-        return VStack(spacing: metrics.gap) {
-            header
+struct Dashboard: View {
+    let config: RotationConfig?
+    let now: Date
+    let open: (HomePage) -> Void
+    let toggleTheme: () -> Void
 
-            if let current = slots.first {
-                hero(current)
-                    .layoutPriority(1)
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var palette: Palette { .forScheme(scheme) }
+    private var transition: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.3) }
 
-                if slots.count > 1 {
-                    nextCard(slots[1])
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let slots = config.map { RotationEngine.upcoming(at: now, config: $0, count: 4) } ?? []
+            let compact = size.height < 680
+            let inset: CGFloat = size.width < 360 ? 18 : 24
+            let scroll = typeSize >= .xxxLarge || size.height < 530
+            ZStack(alignment: .top) {
+                backdrop(map: slots.first?.map ?? .district,
+                         height: size.height * 0.51 + proxy.safeAreaInsets.top,
+                         top: proxy.safeAreaInsets.top)
+                if let current = slots.first {
+                    let rows = Array(slots.dropFirst())
+                    let content = rotation(current: current, rows: rows, compact: compact)
+                        .padding(.horizontal, inset)
+                        .padding(.bottom, compact ? 8 : 16)
+                        .frame(minHeight: size.height, alignment: .bottom)
+                    if scroll {
+                        ScrollView { content.padding(.top, 70) }
+                    } else {
+                        content
+                    }
+                } else {
+                    Button("校准轮换") { open(.settings) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .padding(.horizontal, inset)
+                        .frame(maxHeight: .infinity)
                 }
-
-                if slots.count > 2 {
-                    sectionLabel("之后")
-                    upcomingList(Array(slots[2...].prefix(metrics.listRows)))
-                }
-            } else {
-                Spacer(minLength: 0)
-                Text("还没有可用的轮换配置")
-                    .font(.system(size: 15))
-                    .foregroundStyle(palette.ink3)
-                    .frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
+                header.padding(.horizontal, inset - 4).padding(.top, 4)
             }
-
-            footer()
+            .foregroundStyle(palette.ink)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .background(palette.page.ignoresSafeArea())
         }
-        .padding(.horizontal, metrics.horizontal)
-        .padding(.top, metrics.top)
-        .padding(.bottom, metrics.bottom)
+        .animation(transition, value: scheme)
     }
 
-    // MARK: - 顶栏
+    private func backdrop(map: MapEntry, height: CGFloat, top: CGFloat) -> some View {
+        MapImage(resource: map.art)
+            .id(map.id)
+            .transition(.opacity)
+            .animation(transition, value: map.id)
+            .overlay {
+                LinearGradient(stops: [
+                    .init(color: palette.page.opacity(0.87), location: 0),
+                    .init(color: palette.page.opacity(0.48), location: 0.20),
+                    .init(color: .clear, location: 0.36),
+                    .init(color: palette.page.opacity(0.10), location: 0.44),
+                    .init(color: palette.page.opacity(0.86), location: 0.63),
+                    .init(color: palette.page, location: 0.95)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .frame(height: height)
+            .offset(y: -top)
+            .allowsHitTesting(false)
+    }
 
     private var header: some View {
-        ZStack {
+        HStack {
+            CircleAction(icon: "slider.horizontal.3", title: "设置") { open(.settings) }
+            Spacer()
             HStack(spacing: 7) {
-                if let logo = BrandAsset.logo {
-                    Image(uiImage: logo)
-                        .resizable()
-                        .frame(width: 18, height: 18)
+                if let logo = UIImage(named: "apex-icon-192") {
+                    Image(uiImage: logo).resizable().frame(width: 18, height: 18)
+                        .accessibilityHidden(true)
                 }
-                Text("APEX LEGENDS")
-                    .font(.system(size: 11, weight: .black))
+                Text("APEX MAP")
+                    .font(.system(size: 12, weight: .black))
                     .kerning(1.7)
-                    .foregroundStyle(palette.ink2)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
-
-            HStack {
-                iconButton(systemName: "slider.horizontal.3") {
-                    showCalibration = true
-                }
-                .accessibilityLabel("校准与设置")
-
-                Spacer()
-
-                themeButton
-            }
+            .shadow(color: palette.page, radius: 4)
+            Spacer()
+            CircleAction(icon: scheme == .dark ? "sun.max" : "moon",
+                         title: scheme == .dark ? "切换到浅色" : "切换到深色", action: toggleTheme)
         }
         .frame(height: 44)
     }
 
-    private func iconButton(systemName: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.ink2)
-                .frame(width: 36, height: 36)
-                .background(palette.fill, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .contentShape(Circle())
-    }
-
-    private var themeButton: some View {
-        let isDark = colorScheme == .dark
-        return Button {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                store.toggleTheme()
-            }
-        } label: {
-            Image(systemName: isDark ? "sun.max" : "moon")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(palette.ink2)
-                .rotationEffect(.degrees(isDark ? 0 : 180))
-                .animation(.easeInOut(duration: 0.3), value: isDark)
-                .frame(width: 36, height: 36)
-                .background(palette.fill, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .contentShape(Circle())
-        .accessibilityLabel(isDark ? "切换到亮色" : "切换到暗色")
-    }
-
-    // MARK: - 当前地图（吃掉剩余空间）
-
-    private func hero(_ slot: RotationSlot) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay { artwork(slot.map.art) }
-                .clipped()
-
-            LinearGradient(
-                colors: [.black.opacity(0.06), .black.opacity(0.34), .black.opacity(0.92)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(TimeFormat.range(slot.start, slot.end))
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.75))
-
-                Text(slot.map.name)
-                    .font(.system(size: 30, weight: .heavy))
-                    .foregroundStyle(.white)
+    private func rotation(current: RotationSlot, rows: [RotationSlot], compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { open(.map(current.map)) } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 9) {
+                        Circle().fill(palette.accent).frame(width: 8, height: 8)
+                            .background(Circle().fill(palette.accent.opacity(0.18)).padding(-4))
+                        Text("当前地图").font(.footnote.weight(.semibold)).kerning(1)
+                    }
+                    .foregroundStyle(palette.accent)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(current.map.name)
+                            .font(.system(size: compact ? 32 : 38, weight: .bold))
+                            .layoutPriority(1)
+                        Text(current.map.english.uppercased())
+                            .font(.system(size: 12, weight: .semibold))
+                            .kerning(1.6)
+                            .foregroundStyle(palette.secondary)
+                    }
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-
-                HeroCountdown(slot: slot, tint: palette.accent)
-            }
-            .padding(16)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(alignment: .topLeading) {
-            Text("当前")
-                .font(.system(size: 10, weight: .bold))
-                .kerning(0.6)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color.black.opacity(0.44), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                .padding(14)
-        }
-    }
-
-    // MARK: - 下一张
-
-    private func nextCard(_ slot: RotationSlot) -> some View {
-        let now = Date()
-        return HStack(spacing: 12) {
-            thumbnail(slot.map.thumb, size: 56, radius: 12)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("下一张")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.ink3)
-                Text(slot.map.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(palette.ink1)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Text(TimeFormat.range(slot.start, slot.end))
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(palette.ink3)
-            }
-
-            Spacer(minLength: 6)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(TimeFormat.clock.string(from: slot.start))
-                    .font(.system(size: 17, weight: .bold, design: .monospaced))
-                    .foregroundStyle(palette.ink1)
-                Text(TimeFormat.relative(from: now, to: slot.start))
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.ink3)
-            }
-        }
-        .padding(12)
-        .card(palette, radius: 14)
-    }
-
-    // MARK: - 之后
-
-    private func sectionLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(palette.ink3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func upcomingList(_ slots: [RotationSlot]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(slots.enumerated()), id: \.element.id) { index, slot in
-                HStack(spacing: 11) {
-                    thumbnail(slot.map.thumb, size: 26, radius: 7)
-                    Text(slot.map.name)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(palette.ink1)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 8)
-                    Text(TimeFormat.clock.string(from: slot.start))
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(palette.ink2)
+                    .minimumScaleFactor(0.73)
                 }
-                .padding(.vertical, 8)
-
-                if index < slots.count - 1 {
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(height: 1)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-        }
-        .padding(.horizontal, 14)
-        .card(palette, radius: 14)
-    }
+            .buttonStyle(.plain)
+            .accessibilityLabel("当前地图，\(current.map.name)")
+            .accessibilityHint("查看地图时段")
+            .padding(.top, 52)
 
-    private func footer() -> some View {
-        let stamp = store.config.calibratedAt ?? store.config.updatedAt
-        let status = store.isCalibrated ? "\(TimeFormat.ago(from: Date(), to: stamp))校准" : "尚未校准"
-        return HStack {
-            Text("每张 \(TimeFormat.duration(seconds: store.config.secondsPerMap)) · \(status)")
-                .font(.system(size: 11))
-                .foregroundStyle(palette.ink4)
+            Text(TimeFormat.countdown(current.remaining(at: now)))
+                .font(.system(size: compact ? 58 : 70, weight: .regular)).monospacedDigit()
+                .tracking(-2)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Spacer(minLength: 0)
+                .minimumScaleFactor(0.65)
+                .padding(.top, compact ? 2 : 6)
+                .accessibilityLabel("剩余 \(TimeFormat.countdown(current.remaining(at: now)))")
+
+            ScaleBar(progress: current.progress(at: now), palette: palette)
+                .frame(height: 24)
+                .padding(.top, compact ? 8 : 15)
+
+            HStack {
+                Text(TimeFormat.clock.string(from: current.start))
+                Spacer()
+                Text(TimeFormat.clock.string(from: current.end))
+            }
+            .font(.subheadline.bold()).monospacedDigit()
+            .foregroundStyle(palette.secondary)
+            .padding(.top, 7)
+
+            HStack {
+                Text("轮换时间表").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { open(.schedule) } label: {
+                    HStack(spacing: 4) {
+                        Text("未来 24 小时")
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    }
+                    .font(.footnote).foregroundStyle(palette.secondary)
+                    .frame(minHeight: 44)
+                }
+            }
+            .padding(.top, compact ? 12 : 27)
+
+            ForEach(rows) { slot in
+                Button { open(.map(slot.map)) } label: {
+                    TimelineRow(slot: slot, now: now, first: slot == rows.first,
+                                last: slot == rows.last, compact: compact)
+                }
+                .buttonStyle(.plain)
+            }
         }
-    }
-
-    // MARK: - 图片
-
-    @ViewBuilder
-    private func artwork(_ base: String) -> some View {
-        if let image = MapArt.image(for: base) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-        } else {
-            palette.fill
-        }
-    }
-
-    private func thumbnail(_ base: String, size: CGFloat, radius: CGFloat) -> some View {
-        Color.clear
-            .frame(width: size, height: size)
-            .overlay { artwork(base) }
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
-// MARK: - 每秒只重绘这一小块
-
-private struct HeroCountdown: View {
-    let slot: RotationSlot
-    let tint: Color
+private struct ScaleBar: View {
+    let progress: Double
+    let palette: Palette
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("剩余")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text(TimeFormat.countdown(slot.remaining(at: context.date)))
-                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white)
-                }
-
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.24))
-                        Capsule()
-                            .fill(tint)
-                            .frame(width: proxy.size.width * min(1, max(0, slot.progress(at: context.date))))
-                    }
-                }
-                .frame(height: 3)
+        Canvas { context, size in
+            let width = size.width - 4
+            let position = width * progress
+            for index in 0...60 {
+                let x = CGFloat(index) / 60 * width
+                let height: CGFloat = index.isMultiple(of: 5) ? 16 : 9
+                let rect = CGRect(x: x + 1, y: (size.height - height) / 2, width: 2, height: height)
+                context.fill(Path(roundedRect: rect, cornerRadius: 1),
+                             with: .color(x <= position ? palette.accent : palette.track))
             }
+            let marker = CGRect(x: position, y: 0, width: 4, height: size.height)
+            context.fill(Path(roundedRect: marker, cornerRadius: 2), with: .color(palette.ink))
         }
+        .accessibilityHidden(true)
     }
 }

@@ -2,21 +2,17 @@ import XCTest
 @testable import ApexRotation
 
 final class RotationEngineTests: XCTestCase {
-    private let maps = [
-        MapEntry(slug: "a", name: "A", art: "", thumb: ""),
-        MapEntry(slug: "b", name: "B", art: "", thumb: ""),
-        MapEntry(slug: "c", name: "C", art: "", thumb: "")
-    ]
+    private let maps: [MapEntry] = [.district, .stormPoint, .olympus]
 
     private func config(anchor: Date, seconds: Int = 3600) -> RotationConfig {
-        RotationConfig(maps: maps, secondsPerMap: seconds, anchor: anchor, calibrated: true, updatedAt: anchor)
+        RotationConfig(maps: maps, secondsPerMap: seconds, anchor: anchor)
     }
 
     func testSlotAtAnchorStartsFirstMap() {
         let anchor = Date(timeIntervalSince1970: 1_800_000_000)
         let slot = RotationEngine.slot(at: anchor, config: config(anchor: anchor))
 
-        XCTAssertEqual(slot?.map.slug, "a")
+        XCTAssertEqual(slot?.map, .district)
         XCTAssertEqual(slot?.start, anchor)
         XCTAssertEqual(slot?.end, anchor.addingTimeInterval(3600))
     }
@@ -26,7 +22,7 @@ final class RotationEngineTests: XCTestCase {
         let now = anchor.addingTimeInterval(3600 + 600)
         let slot = RotationEngine.slot(at: now, config: config(anchor: anchor))
 
-        XCTAssertEqual(slot?.map.slug, "b")
+        XCTAssertEqual(slot?.map, .stormPoint)
         XCTAssertEqual(slot?.start, anchor.addingTimeInterval(3600))
     }
 
@@ -35,7 +31,7 @@ final class RotationEngineTests: XCTestCase {
         let now = anchor.addingTimeInterval(3 * 3600 + 60)
         let slot = RotationEngine.slot(at: now, config: config(anchor: anchor))
 
-        XCTAssertEqual(slot?.map.slug, "a")
+        XCTAssertEqual(slot?.map, .district)
         XCTAssertEqual(slot?.start, anchor.addingTimeInterval(3 * 3600))
     }
 
@@ -44,7 +40,7 @@ final class RotationEngineTests: XCTestCase {
         let now = anchor.addingTimeInterval(-60)
         let slot = RotationEngine.slot(at: now, config: config(anchor: anchor))
 
-        XCTAssertEqual(slot?.map.slug, "c")
+        XCTAssertEqual(slot?.map, .olympus)
         XCTAssertEqual(slot?.start, anchor.addingTimeInterval(-3600))
     }
 
@@ -52,7 +48,7 @@ final class RotationEngineTests: XCTestCase {
         let anchor = Date(timeIntervalSince1970: 1_800_000_000)
         let slots = RotationEngine.upcoming(at: anchor, config: config(anchor: anchor), count: 6)
 
-        XCTAssertEqual(slots.map { $0.map.slug }, ["a", "b", "c", "a", "b", "c"])
+        XCTAssertEqual(slots.map(\.map), maps + maps)
         for index in 1..<slots.count {
             XCTAssertEqual(slots[index].start, slots[index - 1].end)
         }
@@ -65,7 +61,7 @@ final class RotationEngineTests: XCTestCase {
 
         let slot = RotationEngine.slot(at: now, config: config(anchor: anchor))
 
-        XCTAssertEqual(slot?.map.slug, "b")
+        XCTAssertEqual(slot?.map, .stormPoint)
         XCTAssertEqual(slot?.end, switchAt)
     }
 
@@ -100,18 +96,30 @@ final class RotationEngineTests: XCTestCase {
         XCTAssertEqual(slot.progress(at: anchor.addingTimeInterval(1800)), 0.5, accuracy: 0.001)
     }
 
-    func testAgoFormatting() {
+    func testDayIncludesCurrentSlotAndExcludesUpperBoundary() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertEqual(TimeFormat.ago(from: now, to: now.addingTimeInterval(-30)), "刚刚")
-        XCTAssertEqual(TimeFormat.ago(from: now, to: now.addingTimeInterval(-180)), "3 分钟前")
-        XCTAssertEqual(TimeFormat.ago(from: now, to: now.addingTimeInterval(-3 * 3600)), "3 小时前")
-        XCTAssertEqual(TimeFormat.ago(from: now, to: now.addingTimeInterval(-50 * 3600)), "2 天前")
+        let schedule = config(anchor: now, seconds: 300)
+        let aligned = RotationEngine.day(at: now, config: schedule)
+        XCTAssertEqual(aligned.count, 288)
+        XCTAssertEqual(aligned.first?.start, now)
+        XCTAssertEqual(aligned.last?.end, now.addingTimeInterval(86400))
+        let later = RotationEngine.day(at: now.addingTimeInterval(1), config: schedule)
+        XCTAssertEqual(later.count, 289)
+        XCTAssertEqual(later.last?.start, now.addingTimeInterval(86400))
+        XCTAssertTrue(RotationEngine.day(at: now, config: config(anchor: now, seconds: 0)).isEmpty)
     }
 
-    func testRelativeFormatting() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertEqual(TimeFormat.relative(from: now, to: now.addingTimeInterval(43 * 60)), "43 分钟后")
-        XCTAssertEqual(TimeFormat.relative(from: now, to: now.addingTimeInterval(3600)), "1 小时后")
-        XCTAssertEqual(TimeFormat.relative(from: now, to: now.addingTimeInterval(3600 + 43 * 60)), "1 小时 43 分后")
+    func testNextSwitchAfterMidnight() throws {
+        let calendar = Calendar.current
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 30,
+                                                                    hour: 23, minute: 59, second: 45)))
+        let midnight = now.addingTimeInterval(15)
+        let time = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: midnight))
+        XCTAssertEqual(RotationEngine.nextSwitch(for: time, now: now), midnight)
+        XCTAssertEqual(TimeFormat.day(now, relativeTo: now), "今天")
+        XCTAssertEqual(TimeFormat.day(midnight, relativeTo: now), "明天")
+        XCTAssertEqual(TimeFormat.range(now, midnight), "23:59 – 次日 00:00")
+        XCTAssertEqual(TimeFormat.countdown(0.01), "00:00:01")
+        XCTAssertEqual(TimeFormat.countdown(6156), "01:42:36")
     }
 }

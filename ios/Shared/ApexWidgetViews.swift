@@ -1,9 +1,6 @@
 import SwiftUI
 import UIKit
 import WidgetKit
-#if WIDGET_TEST_HOST
-@testable import ApexRotation
-#endif
 
 struct RotationWidgetView: View {
     let kind: WidgetKind
@@ -14,7 +11,7 @@ struct RotationWidgetView: View {
             WidgetIssueView(issue: issue)
         } else {
             content.overlay(alignment: .topTrailing) {
-                if entry.sample {
+                if entry.isSample {
                     Text("示例")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.white)
@@ -41,28 +38,15 @@ struct RotationWidgetView: View {
     }
 }
 
-/// iOS 17 起系统会自动加组件内容边距，低版本需要自己补
-enum WidgetInset {
-    static var value: CGFloat {
-        if #available(iOS 17.0, *) { return 0 } else { return 13 }
-    }
-}
-
 // MARK: - 背景
 
 struct ArtBackground: View {
-    let base: String?
+    let base: String
     var strong: Bool = false
 
     var body: some View {
         ZStack {
-            if let base, let image = MapArt.image(for: base) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Color(red: 0.18, green: 0.23, blue: 0.28)
-            }
+            MapImage(resource: base)
 
             LinearGradient(
                 colors: strong
@@ -80,7 +64,7 @@ struct WidgetBackground<Background: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         Group {
-            if #available(iOS 17.0, *) {
+            if #available(iOS 17.0, *), Bundle.main.bundleURL.pathExtension == "appex" {
                 content.containerBackground(for: .widget) { background }
             } else {
                 content.background(background)
@@ -109,7 +93,8 @@ struct CountdownText: View {
                 Text(slot.end, style: .timer)
             }
         }
-        .font(.system(size: size, weight: .semibold, design: .monospaced))
+        .font(.system(size: size, weight: .semibold))
+        .monospacedDigit()
         .foregroundStyle(.white)
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -121,7 +106,7 @@ struct WidgetLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 11, weight: .semibold))
             .kerning(1.0)
             .foregroundStyle(.white.opacity(0.72))
     }
@@ -138,7 +123,7 @@ struct WidgetIssueView: View {
                 .font(.system(size: 12, weight: .medium))
                 .multilineTextAlignment(.center)
         }
-        .padding(WidgetInset.value)
+        .padding(14)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetBackground {
@@ -155,18 +140,19 @@ struct SmallCurrentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Spacer(minLength: 0)
-            WidgetLabel(text: "当前")
+            WidgetLabel(text: "当前地图")
             Text(entry.current.map.name)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            CountdownText(slot: entry.current, size: 20)
+            CountdownText(slot: entry.current, size: 22)
                 .padding(.top, 2)
         }
-        .padding(WidgetInset.value)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetBackground {
-            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
+            ArtBackground(base: entry.current.map.thumb, strong: true)
         }
     }
 }
@@ -185,9 +171,10 @@ struct SmallCountdownView: View {
                 .minimumScaleFactor(0.7)
             CountdownText(slot: entry.current, size: 30)
         }
-        .padding(WidgetInset.value)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetBackground {
-            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
+            ArtBackground(base: entry.current.map.thumb, strong: true)
         }
     }
 }
@@ -195,27 +182,26 @@ struct SmallCountdownView: View {
 struct SmallNextView: View {
     let entry: RotationEntry
 
-    private var next: RotationSlot? { entry.upcoming.first }
+    private var next: RotationSlot { entry.upcoming[0] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Spacer(minLength: 0)
             WidgetLabel(text: "下一张")
-            Text(next?.map.name ?? "--")
-                .font(.system(size: 14, weight: .bold))
+            Text(next.map.name)
+                .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-            if let next {
-                Text(TimeFormat.clock.string(from: next.start))
-                    .font(.system(size: 17, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white)
-                    .padding(.top, 1)
-            }
+            Text(TimeFormat.clock.string(from: next.start))
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white)
+                .padding(.top, 1)
         }
-        .padding(WidgetInset.value)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetBackground {
-            ArtBackground(base: entry.artwork(for: next), strong: true)
+            ArtBackground(base: next.map.thumb, strong: true)
         }
     }
 }
@@ -223,24 +209,25 @@ struct SmallNextView: View {
 // MARK: - 中尺寸
 
 struct MediumSplitView: View {
+    @Environment(\.colorScheme) private var scheme
     let entry: RotationEntry
 
-    private var next: RotationSlot? { entry.upcoming.first }
+    private var next: RotationSlot { entry.upcoming[0] }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Spacer(minLength: 0)
-                WidgetLabel(text: "当前")
+                WidgetLabel(text: "当前地图")
                 Text(entry.current.map.name)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                CountdownText(slot: entry.current, size: 21)
+                CountdownText(slot: entry.current, size: 23)
                     .padding(.top, 2)
             }
-            .padding(WidgetInset.value)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 0) {
@@ -249,8 +236,8 @@ struct MediumSplitView: View {
                     .kerning(0.8)
                     .foregroundStyle(.secondary)
 
-                Text(next?.map.name ?? "--")
-                    .font(.system(size: 15, weight: .bold))
+                Text(next.map.name)
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -258,25 +245,23 @@ struct MediumSplitView: View {
 
                 Spacer(minLength: 0)
 
-                if let next {
-                    Text(TimeFormat.clock.string(from: next.start))
-                        .font(.system(size: 19, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.primary)
-                    Text("\(TimeFormat.clock.string(from: next.end)) 结束")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.top, 1)
-                }
+                Text(TimeFormat.clock.string(from: next.start))
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text("\(TimeFormat.clock.string(from: next.end)) 结束")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 1)
             }
-            .padding(WidgetInset.value)
-            .frame(width: 148, alignment: .leading)
+            .padding(14)
+            .frame(width: 134, alignment: .leading)
             .frame(maxHeight: .infinity)
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .background(Palette.forScheme(scheme).page)
         }
         .widgetBackground {
-            ArtBackground(base: entry.artwork(for: entry.current))
+            ArtBackground(base: entry.current.map.thumb)
         }
     }
 }
@@ -284,13 +269,13 @@ struct MediumSplitView: View {
 struct MediumDualView: View {
     let entry: RotationEntry
 
-    private var next: RotationSlot? { entry.upcoming.first }
+    private var next: RotationSlot { entry.upcoming[0] }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Spacer(minLength: 0)
-                WidgetLabel(text: "当前")
+                WidgetLabel(text: "当前地图")
                 Text(entry.current.map.name)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)
@@ -299,34 +284,32 @@ struct MediumDualView: View {
                 CountdownText(slot: entry.current, size: 19)
                     .padding(.top, 2)
             }
-            .padding(WidgetInset.value)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
             Rectangle()
                 .fill(.white.opacity(0.18))
                 .frame(width: 1)
-                .padding(.vertical, WidgetInset.value)
+                .padding(.vertical, 14)
 
             VStack(alignment: .trailing, spacing: 2) {
                 Spacer(minLength: 0)
                 WidgetLabel(text: "下一张")
-                Text(next?.map.name ?? "--")
+                Text(next.map.name)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if let next {
-                    Text(TimeFormat.clock.string(from: next.start))
-                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .padding(.top, 2)
-                }
+                Text(TimeFormat.clock.string(from: next.start))
+                    .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .padding(.top, 2)
             }
-            .padding(WidgetInset.value)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
         .widgetBackground {
-            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
+            ArtBackground(base: entry.current.map.thumb, strong: true)
         }
     }
 }
@@ -340,14 +323,13 @@ struct LargeListView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .frame(height: 206)
                     .overlay {
-                        ArtBackground(base: entry.artwork(for: entry.current))
+                        ArtBackground(base: entry.current.map.thumb)
                     }
                     .clipped()
 
                 VStack(alignment: .leading, spacing: 2) {
-                    WidgetLabel(text: "当前")
+                    WidgetLabel(text: "当前地图")
                     Text(entry.current.map.name)
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(.white)
@@ -355,14 +337,14 @@ struct LargeListView: View {
                     CountdownText(slot: entry.current, size: 24)
                         .padding(.top, 2)
                 }
-                .padding(WidgetInset.value)
+                .padding(14)
             }
-            .frame(height: 206)
+            .frame(maxHeight: .infinity)
 
             VStack(spacing: 0) {
-                ForEach(Array(entry.upcoming.prefix(3).enumerated()), id: \.element.id) { index, slot in
-                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: false, textOnly: entry.textOnly)
-                    if index < min(3, entry.upcoming.count) - 1 {
+                ForEach(Array(entry.upcoming.enumerated()), id: \.element.id) { index, slot in
+                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: false)
+                    if slot != entry.upcoming.last {
                         Rectangle()
                             .fill(Color(uiColor: .separator))
                             .frame(height: 1)
@@ -370,9 +352,7 @@ struct LargeListView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.top, 2)
-
-            Spacer(minLength: 0)
+            .padding(.vertical, 7)
         }
         .widgetBackground {
             Color(uiColor: .secondarySystemGroupedBackground)
@@ -385,7 +365,7 @@ struct LargeOverlayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WidgetLabel(text: "当前")
+            WidgetLabel(text: "当前地图")
             Text(entry.current.map.name)
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(.white)
@@ -396,10 +376,10 @@ struct LargeOverlayView: View {
             CountdownText(slot: entry.current, size: 26)
 
             VStack(spacing: 0) {
-                ForEach(Array(entry.upcoming.prefix(3).enumerated()), id: \.element.id) { index, slot in
-                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: true, textOnly: entry.textOnly)
+                ForEach(Array(entry.upcoming.enumerated()), id: \.element.id) { index, slot in
+                    WidgetSlotRow(slot: slot, isNext: index == 0, onArt: true)
                         .padding(.vertical, 1)
-                    if index < min(3, entry.upcoming.count) - 1 {
+                    if slot != entry.upcoming.last {
                         Rectangle()
                             .fill(.white.opacity(0.14))
                             .frame(height: 1)
@@ -408,9 +388,10 @@ struct LargeOverlayView: View {
             }
             .padding(.top, 8)
         }
-        .padding(WidgetInset.value)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetBackground {
-            ArtBackground(base: entry.artwork(for: entry.current), strong: true)
+            ArtBackground(base: entry.current.map.thumb, strong: true)
         }
     }
 }
@@ -421,7 +402,6 @@ struct WidgetSlotRow: View {
     let slot: RotationSlot
     let isNext: Bool
     let onArt: Bool
-    let textOnly: Bool
 
     private var timeColor: Color {
         onArt ? Color.white.opacity(0.7) : Color(uiColor: .secondaryLabel)
@@ -438,7 +418,7 @@ struct WidgetSlotRow: View {
                 .foregroundStyle(timeColor)
                 .frame(width: 34, alignment: .leading)
 
-            if !textOnly, let image = MapArt.image(for: slot.map.thumb) {
+            if let image = MapArt.image(for: slot.map.thumb) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

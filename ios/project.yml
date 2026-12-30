@@ -25,11 +25,12 @@ targets:
         buildPhase: resources
         includes:
           - "*.webp"
-          - "*.png"
+          - "apex-icon-192.png"
     info:
       path: ApexRotation/Info.plist
       properties:
-        CFBundleDisplayName: ApexRotation
+        CFBundleDisplayName: "Apex Map"
+        CFBundleName: "Apex Map"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
@@ -48,7 +49,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.apexmap.rotation
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.1.3"
+        MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - target: ApexRotationWidgets
@@ -70,7 +71,7 @@ targets:
     info:
       path: ApexRotationWidgets/Info.plist
       properties:
-        CFBundleDisplayName: 轮换组件
+        CFBundleDisplayName: "Apex Map"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
@@ -86,7 +87,7 @@ targets:
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.1.3"
+        MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "1"
 
   ApexRotationTests:
@@ -94,14 +95,11 @@ targets:
     platform: iOS
     sources:
       - path: ApexRotationTests
-      - path: ApexRotationWidgets/RotationProvider.swift
-      - path: ApexRotationWidgets/ApexWidgetViews.swift
     dependencies:
       - target: ApexRotation
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_TEST_HOST"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ApexRotation.app/ApexRotation"
         BUNDLE_LOADER: "$(TEST_HOST)"
 

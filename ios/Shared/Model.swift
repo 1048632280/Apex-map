@@ -1,57 +1,54 @@
 import Foundation
 
-// MARK: - 地图
+enum MapEntry: String, Codable, CaseIterable, Identifiable {
+    case brokenMoon = "broken-moon"
+    case district = "e-district"
+    case kingsCanyon = "kings-canyon"
+    case olympus
+    case stormPoint = "storm-point"
+    case worldsEdge = "worlds-edge"
 
-struct MapEntry: Codable, Identifiable, Hashable {
-    let slug: String
-    var name: String
-    /// 官图资源名（不含扩展名）
-    var art: String
-    /// 缩略图资源名（不含扩展名）
-    var thumb: String
+    var id: String { rawValue }
+    var art: String { rawValue + "-official" }
+    var thumb: String { rawValue + "-thumb" }
 
-    var id: String { slug }
-}
+    var name: String {
+        switch self {
+        case .brokenMoon: return "残月"
+        case .district: return "电力区"
+        case .kingsCanyon: return "诸王峡谷"
+        case .olympus: return "奥林匹斯"
+        case .stormPoint: return "风暴点"
+        case .worldsEdge: return "世界尽头"
+        }
+    }
 
-// MARK: - 配置
-
-struct RotationConfig: Codable, Equatable {
-    /// 顺序即轮换顺序
-    var maps: [MapEntry]
-    /// 每张图时长（秒）
-    var secondsPerMap: Int
-    /// 锚点：某个槽位的开始时刻（绝对时间）
-    var anchor: Date
-    /// 是否校准过
-    var calibrated: Bool
-    var updatedAt: Date
-    /// 上次校准时间（改时长/顺序不算校准，所以和 updatedAt 分开）
-    var calibratedAt: Date? = nil
-
-    static let defaultSecondsPerMap = 16200 // 4 小时 30 分
-
-    static var fallback: RotationConfig {
-        RotationConfig(
-            maps: SeedMaps.entries,
-            secondsPerMap: defaultSecondsPerMap,
-            anchor: Date(timeIntervalSince1970: 1_767_225_600), // 2026-01-01T00:00:00Z
-            calibrated: false,
-            updatedAt: .now
-        )
+    var english: String {
+        switch self {
+        case .brokenMoon: return "Broken Moon"
+        case .district: return "E-District"
+        case .kingsCanyon: return "Kings Canyon"
+        case .olympus: return "Olympus"
+        case .stormPoint: return "Storm Point"
+        case .worldsEdge: return "World’s Edge"
+        }
     }
 }
 
-// MARK: - 种子地图（与 public/image 下的素材对应）
+struct RotationConfig: Codable, Equatable {
+    let maps: [MapEntry]
+    let secondsPerMap: Int
+    let anchor: Date
 
-enum SeedMaps {
-    static let entries: [MapEntry] = [
-        MapEntry(slug: "broken-moon", name: "Broken Moon", art: "broken-moon-official", thumb: "broken-moon-thumb"),
-        MapEntry(slug: "e-district", name: "E-District", art: "e-district-official", thumb: "e-district-thumb"),
-        MapEntry(slug: "kings-canyon", name: "Kings Canyon", art: "kings-canyon-official", thumb: "kings-canyon-thumb"),
-        MapEntry(slug: "olympus", name: "Olympus", art: "olympus-official", thumb: "olympus-thumb"),
-        MapEntry(slug: "storm-point", name: "Storm Point", art: "storm-point-official", thumb: "storm-point-thumb"),
-        MapEntry(slug: "worlds-edge", name: "World's Edge", art: "worlds-edge-official", thumb: "worlds-edge-thumb")
-    ]
+    static let defaultDuration = 4 * 3600 + 30 * 60
+    static let durations = stride(from: 300, through: 12 * 3600 + 55 * 60, by: 300)
+    static let sample = RotationConfig(maps: [.district, .stormPoint, .olympus],
+                                       secondsPerMap: defaultDuration, anchor: Date(timeIntervalSince1970: 0))
+
+    var isValid: Bool {
+        !maps.isEmpty && Set(maps).count == maps.count && Self.durations.contains(secondsPerMap)
+            && (Date.distantPast...Date.distantFuture).contains(anchor)
+    }
 }
 
 // MARK: - 槽位
@@ -118,6 +115,20 @@ enum RotationEngine {
         upcoming(at: now, config: config, count: 1).first
     }
 
+    // 包含当前地图，之后只取未来 24 小时内开始的场次。
+    static func day(at now: Date, config: RotationConfig) -> [RotationSlot] {
+        guard config.secondsPerMap > 0 else { return [] }
+        let count = 2 + 86400 / config.secondsPerMap
+        let end = now.addingTimeInterval(86400)
+        return upcoming(at: now, config: config, count: count).filter { $0.start < end }
+    }
+
+    // 时间选择器只显示时分。午夜后的结束时间属于次日，保留最后一分钟的有效选择。
+    static func nextSwitch(for time: Date, now: Date, calendar: Calendar = .current) -> Date? {
+        let components = calendar.dateComponents([.hour, .minute], from: time)
+        return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime)
+    }
+
     /// 从此刻和每次实际换图时间生成条目，短时长时限制数量以控制组件内存。
     static func widgetDates(at now: Date, config: RotationConfig) -> [Date] {
         guard let current = slot(at: now, config: config) else { return [] }
@@ -155,24 +166,24 @@ enum TimeFormat {
         return formatter
     }()
 
-    static func range(_ start: Date, _ end: Date) -> String {
-        "\(clock.string(from: start)) – \(clock.string(from: end))"
+    static func day(_ date: Date, relativeTo now: Date, calendar: Calendar = .current) -> String {
+        let delta = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                            to: calendar.startOfDay(for: date)).day
+        switch delta {
+        case 0: return "今天"
+        case 1: return "明天"
+        case 2: return "后天"
+        default: return "\(calendar.component(.month, from: date))/\(calendar.component(.day, from: date))"
+        }
     }
 
-    /// 42 分钟后 / 1 小时 43 分
-    static func relative(from now: Date, to date: Date) -> String {
-        let seconds = max(0, Int(date.timeIntervalSince(now)))
-        let minutes = seconds / 60
-        if minutes < 60 {
-            return "\(max(1, minutes)) 分钟后"
-        }
-        let hours = minutes / 60
-        let rest = minutes % 60
-        return rest == 0 ? "\(hours) 小时后" : "\(hours) 小时 \(rest) 分后"
+    static func range(_ start: Date, _ end: Date) -> String {
+        let prefix = Calendar.current.isDate(start, inSameDayAs: end) ? "" : "次日 "
+        return "\(clock.string(from: start)) – \(prefix)\(clock.string(from: end))"
     }
 
     static func countdown(_ interval: TimeInterval) -> String {
-        let total = max(0, Int(interval.rounded(.down)))
+        let total = max(0, Int(interval.rounded(.up)))
         return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
     }
 
@@ -184,16 +195,5 @@ enum TimeFormat {
         if hours == 0 { return "\(minutes) 分钟" }
         if minutes == 0 { return "\(hours) 小时" }
         return "\(hours) 小时 \(minutes) 分"
-    }
-
-    /// 刚刚 / 3 分钟前 / 3 小时前 / 2 天前
-    static func ago(from now: Date, to date: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(date)))
-        if seconds < 60 { return "刚刚" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes) 分钟前" }
-        let hours = minutes / 60
-        if hours < 24 { return "\(hours) 小时前" }
-        return "\(hours / 24) 天前"
     }
 }

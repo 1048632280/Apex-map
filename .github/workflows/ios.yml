@@ -80,6 +80,7 @@ jobs:
       - name: Test
         run: |
           xcodebuild test \
+            -resultBundlePath "$RUNNER_TEMP/ApexMap.xcresult" \
             -project ApexRotation.xcodeproj \
             -scheme ApexRotation \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
@@ -107,12 +108,25 @@ jobs:
           rm -rf Payload *.ipa
           mkdir -p Payload
           cp -R build-ipa/Build/Products/Release-iphoneos/ApexRotation.app Payload/
-          zip -qry "ApexRotation-${VERSION}-unsigned.ipa" Payload
+          zip -qry "ApexMap-${VERSION}-unsigned.ipa" Payload
           ls -lh *.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ApexRotation-${{ steps.version.outputs.value }}-unsigned
-          path: ios/ApexRotation-${{ steps.version.outputs.value }}-unsigned.ipa
+          name: ApexMap-${{ steps.version.outputs.value }}-unsigned
+          path: ios/ApexMap-${{ steps.version.outputs.value }}-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Export SwiftUI previews
+        run: |
+          xcrun xcresulttool export attachments \
+            --path "$RUNNER_TEMP/ApexMap.xcresult" \
+            --output-path "$RUNNER_TEMP/screens"
+
+      - name: Upload SwiftUI previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApexMap-previews
+          path: ${{ runner.temp }}/screens
           if-no-files-found: error

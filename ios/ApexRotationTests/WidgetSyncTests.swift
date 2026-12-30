@@ -15,11 +15,11 @@ final class WidgetSyncTests: XCTestCase {
         XCTAssertEqual(AppGroups.ordered(app: nil, widget: nil), [AppGroups.original])
         XCTAssertEqual(AppGroups.ordered(app: ["group.*", "group.", "group../x", "other"], widget: nil), [])
         let selection = AppGroups.select(expected) { $0 == expected[1] ? FileManager.default.temporaryDirectory : nil }
-        XCTAssertEqual(selection?.group, expected[1])
+        XCTAssertEqual(selection?.root, FileManager.default.temporaryDirectory)
         XCTAssertNil(AppGroups.select(expected) { _ in nil })
     }
 
-    func testReadSignedGroupsAndProfileFallback() throws {
+    func testReadSignedGroupsAndProfile() throws {
         // 使用合成的权限清单，避免保存个人描述文件或签名信息。
         let ids = ["group.test.b", "group.test.a"]
         let entitlements = ["com.apple.security.application-groups": ids]
@@ -49,52 +49,52 @@ final class WidgetSyncTests: XCTestCase {
         XCTAssertNil(AppGroups.signedGroups(in: image))
     }
 
-    func testExchangeAndReceipts() throws {
+    func testPublishUpdateAndReset() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let app = WidgetStorage(group: "group.test", root: root)
-        let widget = WidgetStorage(group: "group.test", root: root)
-        XCTAssertEqual(widget.read(), .failure(.missing))
-        var config = RotationConfig.fallback
-        let initial = try app.publish(config)
+        let app = WidgetStorage(root: root)
+        let widget = WidgetStorage(root: root)
         XCTAssertEqual(widget.read(), .failure(.uncalibrated))
-        widget.markSubmitted(initial, kind: .mediumSplit)
-        XCTAssertTrue(app.submittedKinds(for: initial).isEmpty)
-        config.maps = Array(config.maps.prefix(3).reversed())
-        config.calibrated = true
-        let first = try app.publish(config)
-        let result = try widget.read().get().config
-        XCTAssertEqual(result.maps, config.maps)
-        XCTAssertTrue(app.submittedKinds(for: first).isEmpty)
-        widget.markSubmitted(first, kind: .mediumSplit)
-        XCTAssertEqual(app.submittedKinds(for: first), [.mediumSplit])
-        XCTAssertEqual(result.anchor, config.anchor)
-        XCTAssertEqual(result.secondsPerMap, config.secondsPerMap)
-        XCTAssertEqual(try app.publish(config), first)
-        let forced = try app.publish(config, force: true)
-        XCTAssertNotEqual(forced, first)
-        XCTAssertTrue(app.submittedKinds(for: forced).isEmpty)
-        widget.markSubmitted(forced, kind: .mediumSplit)
-        widget.markSubmitted(first, kind: .mediumSplit)
-        XCTAssertEqual(app.submittedKinds(for: forced), [.mediumSplit])
-        config.anchor = config.anchor.addingTimeInterval(900)
-        XCTAssertNotEqual(try app.publish(config), forced)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("rotation.json").path))
-        try Data("{}".utf8).write(to: app.directory.appendingPathComponent("rotation.json"))
+        let config = RotationConfig.sample
+        XCTAssertTrue(try app.publish(config))
+        XCTAssertEqual(try widget.read().get(), config)
+        XCTAssertFalse(try app.publish(config))
+
+        let updated = RotationConfig(maps: [.olympus, .district], secondsPerMap: 300, anchor: config.anchor)
+        XCTAssertTrue(try app.publish(updated))
+        XCTAssertEqual(try widget.read().get(), updated)
+        XCTAssertTrue(try app.publish(nil))
+        XCTAssertEqual(widget.read(), .failure(.uncalibrated))
+        try Data("{}".utf8).write(to: root.appendingPathComponent("com.apexmap.rotation/rotation.json"))
         XCTAssertEqual(widget.read(), .failure(.unreadable))
-        config.secondsPerMap = 0
-        XCTAssertThrowsError(try app.publish(config))
+    }
+
+    func testConfigValidation() throws {
+        let anchor = RotationConfig.sample.anchor
+        let bad = [
+            RotationConfig(maps: [], secondsPerMap: 300, anchor: anchor),
+            RotationConfig(maps: [.district, .district], secondsPerMap: 600, anchor: anchor),
+            RotationConfig(maps: [.district], secondsPerMap: 0, anchor: anchor),
+            RotationConfig(maps: [.district], secondsPerMap: 301, anchor: anchor)
+        ]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        for config in bad {
+            XCTAssertThrowsError(try SharedConfig.encode(config))
+            let data = try encoder.encode(config)
+            XCTAssertThrowsError(try SharedConfig.decode(data))
+        }
     }
 
     func testWidgetSwitchesAtExactBoundary() {
-        var config = RotationConfig.fallback
+        let config = RotationConfig.sample
         let now = config.anchor.addingTimeInterval(1234)
         let dates = RotationEngine.widgetDates(at: now, config: config)
         XCTAssertEqual(dates.first, now)
         XCTAssertEqual(dates[1], config.anchor.addingTimeInterval(16200))
-        XCTAssertEqual(RotationEngine.slot(at: dates[1], config: config)?.map, config.maps[1])
-        config.secondsPerMap = 300
-        let short = RotationEngine.widgetDates(at: now, config: config)
+        XCTAssertEqual(RotationEntry(date: dates[1], config: config).current.map, config.maps[1])
+        let fast = RotationConfig(maps: config.maps, secondsPerMap: 300, anchor: config.anchor)
+        let short = RotationEngine.widgetDates(at: now, config: fast)
         XCTAssertEqual(short.count, 12)
         XCTAssertEqual(short[1], config.anchor.addingTimeInterval(1500))
     }
