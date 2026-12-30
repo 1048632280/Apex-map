@@ -121,11 +121,11 @@ struct WidgetArtwork: View {
             }
 
             LinearGradient(stops: [
-                .init(color: color.opacity(immersive ? 0.85 : 0.03), location: 0),
-                .init(color: color.opacity(immersive ? 0.55 : 0.09), location: 0.19),
-                .init(color: color.opacity(immersive ? 0.16 : 0.25), location: 0.32),
-                .init(color: color.opacity(scheme == .dark ? 0.60 : 0.76), location: 0.57),
-                .init(color: color.opacity(0.94), location: 1)
+                .init(color: .black.opacity(immersive ? 0.78 : 0), location: 0),
+                .init(color: .black.opacity(immersive ? 0.50 : 0), location: 0.19),
+                .init(color: color.opacity(0.12), location: 0.32),
+                .init(color: color.opacity(scheme == .dark ? 0.60 : 0.71), location: immersive ? 0.50 : 0.56),
+                .init(color: color.opacity(0.90), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
         .clipped()

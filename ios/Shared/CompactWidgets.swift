@@ -49,7 +49,13 @@ struct MediumMapWidgetView: View {
                 currentInfo
                     .padding(15)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .background { WidgetArtwork(map: current.map) }
+                    .background {
+                        WidgetArtwork(map: current.map)
+                            .overlay {
+                                LinearGradient(colors: [.clear, palette.page],
+                                               startPoint: UnitPoint(x: 0.72, y: 0.5), endPoint: .trailing)
+                            }
+                    }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("下一张")
                         .font(.system(size: 11, weight: .semibold))

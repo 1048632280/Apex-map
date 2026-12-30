@@ -31,6 +31,7 @@ struct CalibrationDraft {
 
 struct CalibrationView: View {
     @ObservedObject var store: ConfigStore
+    let systemScheme: ColorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,8 +46,9 @@ struct CalibrationView: View {
 
     private var palette: Palette { .forScheme(scheme) }
 
-    init(store: ConfigStore) {
+    init(store: ConfigStore, systemScheme: ColorScheme) {
         self.store = store
+        self.systemScheme = systemScheme
         _draft = State(initialValue: CalibrationDraft(config: store.config, now: .now))
     }
 
@@ -92,7 +94,8 @@ struct CalibrationView: View {
             case .season:
                 SeasonEditor(maps: draft.maps) { draft.updateSeason($0) }
             case .widgets:
-                WidgetGallery(config: draft.configuration(at: .now) ?? store.config, theme: $store.widgetTheme)
+                WidgetGallery(config: draft.configuration(at: .now) ?? store.config,
+                              theme: $store.widgetTheme, systemScheme: systemScheme)
             }
         }
         .alert(store.error ?? "", isPresented: Binding(

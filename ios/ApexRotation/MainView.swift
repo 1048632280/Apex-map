@@ -16,7 +16,7 @@ struct MainView: View {
         }
         .environment(\.colorScheme, scheme)
         .sheet(isPresented: $showSettings) {
-            CalibrationView(store: store)
+            CalibrationView(store: store, systemScheme: systemScheme)
                 .preferredColorScheme(scheme)
         }
         .task { showSettings = store.config == nil }

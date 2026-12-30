@@ -102,12 +102,22 @@ final class WidgetPresentationTests: XCTestCase {
     @MainActor
     func testCalibrationAndGalleryLayout() async throws {
         let size = CGSize(width: 390, height: 700)
-        try render(CalibrationView(store: ConfigStore()).environment(\.colorScheme, .dark),
+        try render(CalibrationView(store: ConfigStore(), systemScheme: .light).environment(\.colorScheme, .dark),
                    size: size, name: "Calibration")
         for theme in [ThemeMode.light, .dark] {
-            let gallery = WidgetGallery(config: .sample, theme: .constant(theme))
+            let gallery = WidgetGallery(config: .sample, theme: .constant(theme), systemScheme: .light)
             try render(gallery.environment(\.colorScheme, .dark), size: size, name: "Gallery-" + theme.rawValue)
             try render(gallery.environment(\.colorScheme, .light), size: size, name: "LightPage-" + theme.rawValue)
+        }
+    }
+
+    @MainActor
+    func testDefaultWidgetThemeWithOppositePageTheme() async throws {
+        for system in [ColorScheme.light, .dark] {
+            let gallery = WidgetGallery(config: .sample, theme: .constant(.system), systemScheme: system)
+            try render(gallery.environment(\.colorScheme, system == .light ? .dark : .light),
+                       size: CGSize(width: 390, height: 700),
+                       name: system == .light ? "System-light" : "System-dark")
         }
     }
 

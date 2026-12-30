@@ -12,6 +12,7 @@ struct WidgetSchedule: View {
         if immersive {
             VStack(alignment: .leading, spacing: 0) {
                 WidgetMapTitle(label: "当前地图", map: current.map, size: 23)
+                    .foregroundStyle(.white)
                 Spacer(minLength: 4)
                 WidgetTimer(slot: current, size: 31)
                 rows.padding(.top, 9)
@@ -28,7 +29,13 @@ struct WidgetSchedule: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .background { WidgetArtwork(map: current.map) }
+                .background {
+                    WidgetArtwork(map: current.map)
+                        .overlay {
+                            LinearGradient(colors: [.clear, palette.panel],
+                                           startPoint: UnitPoint(x: 0.5, y: 0.83), endPoint: .bottom)
+                        }
+                }
                 rows
                     .padding(.horizontal, 17)
                     .padding(.vertical, 9)

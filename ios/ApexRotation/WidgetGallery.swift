@@ -4,11 +4,12 @@ import WidgetKit
 struct WidgetGallery: View {
     let config: RotationConfig?
     @Binding var theme: ThemeMode
+    let systemScheme: ColorScheme
     @Environment(\.colorScheme) private var pageScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var palette: Palette { .forScheme(pageScheme) }
-    private var widgetScheme: ColorScheme { theme.colorScheme ?? pageScheme }
+    private var widgetScheme: ColorScheme { theme.colorScheme ?? systemScheme }
 
     var body: some View {
         VStack(spacing: 0) {
