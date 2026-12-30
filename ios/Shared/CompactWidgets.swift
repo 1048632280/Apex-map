@@ -3,42 +3,22 @@ import SwiftUI
 struct SmallMapWidgetView: View {
     let current: RotationSlot
     let minimal: Bool
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let palette = Palette.forScheme(scheme)
-        if minimal {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    MapThumbnail(map: current.map, radius: 8).frame(width: 33, height: 33)
-                    Text(current.map.name)
-                        .font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.74)
-                }
-                Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: 3) {
+            if minimal {
+                Text(current.map.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .opacity(0.9)
                 WidgetTimer(slot: current, size: 31)
-                    .foregroundStyle(palette.accent)
-                Spacer(minLength: 5)
-                WidgetProgress(slot: current)
-            }
-            .padding(14)
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                MapImage(resource: current.map.thumb)
-                    .overlay(alignment: .topLeading) {
-                        MapBadge(title: "当前", active: true).padding(11)
-                    }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(current.map.name)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(palette.accent)
-                    WidgetTimer(slot: current, size: 25)
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+            } else {
+                WidgetMapTitle(label: "当前地图", map: current.map, size: 18)
+                WidgetTimer(slot: current, size: 23)
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .background { WidgetArtwork(map: current.map) }
     }
 }
 
@@ -52,68 +32,49 @@ struct MediumMapWidgetView: View {
 
     var body: some View {
         if paired {
-            HStack(spacing: 10) {
-                column(current, active: true)
-                column(next, active: false)
+            HStack(alignment: .bottom, spacing: 12) {
+                currentInfo
+                VStack(alignment: .trailing, spacing: 3) {
+                    WidgetMapTitle(label: "下一张", map: next.map, size: 18, alignment: .trailing)
+                    Text(TimeFormat.clock.string(from: next.start))
+                        .font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity, alignment: .bottomTrailing)
             }
-            .padding(11)
+            .padding(15)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .background { WidgetArtwork(map: current.map, next: next.map) }
         } else {
             HStack(spacing: 0) {
-                MapImage(resource: current.map.thumb)
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.82)],
-                                            startPoint: UnitPoint(x: 0.5, y: 0.28), endPoint: .bottom))
-                    .overlay(alignment: .bottomLeading) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(current.map.name).font(.system(size: 19, weight: .bold))
-                            WidgetTimer(slot: current, size: 24)
-                        }
-                        .foregroundStyle(.white)
-                        .padding(14)
-                    }
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("下一张").font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.secondary)
-                        Spacer(minLength: 0)
-                        MapThumbnail(map: next.map, radius: 7).frame(width: 40, height: 26)
-                    }
+                currentInfo
+                    .padding(15)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .background { WidgetArtwork(map: current.map) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("下一张")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.secondary)
                     Text(next.map.name).font(.system(size: 18, weight: .bold))
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 4)
                     Text(TimeFormat.clock.string(from: next.start))
-                        .font(.system(size: 27, weight: .semibold, design: .rounded))
-                        .monospacedDigit().foregroundStyle(palette.accent)
+                        .font(.system(size: 25, weight: .semibold)).monospacedDigit()
                     Text("\(TimeFormat.clock.string(from: next.end)) 结束")
-                        .font(.system(size: 11)).foregroundStyle(palette.secondary)
+                        .font(.system(size: 12)).foregroundStyle(palette.secondary)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(15)
+                .frame(width: 132, alignment: .leading)
+                .frame(maxHeight: .infinity)
+                .foregroundStyle(palette.ink)
+                .background(palette.page)
             }
-            .lineLimit(1).minimumScaleFactor(0.72)
         }
     }
 
-    private func column(_ slot: RotationSlot, active: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MapThumbnail(map: slot.map, radius: 13)
-                .overlay(alignment: .topLeading) {
-                    MapBadge(title: active ? "当前" : "下一张", active: active).padding(7)
-                }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(slot.map.name)
-                    .font(.system(size: 15, weight: .semibold))
-                if active {
-                    WidgetTimer(slot: slot, size: 21).foregroundStyle(palette.accent)
-                } else {
-                    Text("\(TimeFormat.clock.string(from: slot.start)) 开始")
-                        .font(.system(size: 17, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(palette.secondary)
-                        .frame(height: 25, alignment: .center)
-                }
-            }
-            .padding(.horizontal, 4)
+    private var currentInfo: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            WidgetMapTitle(label: "当前地图", map: current.map, size: paired ? 18 : 20)
+            WidgetTimer(slot: current, size: paired ? 22 : 24)
         }
-        .lineLimit(1).minimumScaleFactor(0.72)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .bottomLeading)
     }
 }

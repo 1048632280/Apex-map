@@ -33,6 +33,7 @@ struct CalibrationView: View {
     @ObservedObject var store: ConfigStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var draft: CalibrationDraft
     @State private var editor: Editor?
     @State private var field: TimeField?
@@ -52,25 +53,21 @@ struct CalibrationView: View {
     var body: some View {
         VStack(spacing: 0) {
             SheetTitle(text: "校准轮换")
-            ScrollViewReader { scroll in
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("当前地图").font(.subheadline.weight(.medium)).foregroundStyle(palette.secondary)
-                            .padding(.vertical, 12)
-                        MapPicker(maps: draft.maps, selected: draft.current.map { [$0] } ?? [], numbered: false) {
-                            draft.current = $0
-                            field = nil
-                        }
-                        .padding(.bottom, 20)
-
-                        CalibrationTimes(draft: $draft, field: $field)
-                            .onChange(of: field) { value in
-                                if let value { scroll.scrollTo(value, anchor: .bottom) }
-                            }
-                        row("赛季地图与顺序", value: "\(draft.maps.count) 张", editor: .season)
-                        row("桌面小组件", editor: .widgets)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("当前地图").font(.subheadline.weight(.medium)).foregroundStyle(palette.secondary)
+                        .padding(.vertical, 12)
+                    MapPicker(maps: draft.maps, selected: draft.current.map { [$0] } ?? [], numbered: false) {
+                        draft.current = $0
+                        field = nil
                     }
+                    .padding(.bottom, 20)
+
+                    CalibrationTimes(draft: $draft, field: $field)
+                    row("赛季地图与顺序", value: "\(draft.maps.count) 张", editor: .season)
+                    row("桌面小组件", editor: .widgets)
                 }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: field)
             }
             TimelineView(.everyMinute) { _ in
                 let valid = draft.configuration(at: .now) != nil
@@ -129,7 +126,7 @@ private extension View {
     @ViewBuilder
     func calibrationHeight(expanded: Bool) -> some View {
         if #available(iOS 16.0, *) {
-            presentationDetents([.height(expanded ? 675 : 560), .large]).presentationDragIndicator(.visible)
+            presentationDetents([.height(expanded ? 704 : 602), .large]).presentationDragIndicator(.visible)
         } else {
             self
         }

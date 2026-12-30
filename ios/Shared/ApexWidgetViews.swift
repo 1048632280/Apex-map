@@ -12,6 +12,8 @@ struct RotationWidgetView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(palette.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .overlay(alignment: .topTrailing) {
                 if entry.isSample {
                     Text("示例")
@@ -30,6 +32,7 @@ struct RotationWidgetView: View {
         if let issue = entry.issue {
             Label(issue.rawValue, systemImage: "exclamationmark.circle")
                 .font(.caption.weight(.medium))
+                .lineLimit(2)
                 .foregroundStyle(palette.secondary)
                 .padding(14)
         } else {
@@ -39,7 +42,7 @@ struct RotationWidgetView: View {
             case .mediumSplit, .mediumDual:
                 MediumMapWidgetView(current: entry.current, next: entry.upcoming[0], paired: kind == .mediumDual)
             case .largeList, .largeOverlay:
-                WidgetSchedule(entry: entry, panoramic: kind == .largeOverlay)
+                WidgetSchedule(entry: entry, immersive: kind == .largeOverlay)
             }
         }
     }
@@ -70,7 +73,7 @@ struct WidgetTimer: View {
                 Text(slot.end, style: .timer)
             }
         }
-        .font(.system(size: size, weight: .semibold, design: .rounded))
+        .font(.system(size: size, weight: .semibold))
         .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.64)
@@ -78,57 +81,54 @@ struct WidgetTimer: View {
     }
 }
 
-struct WidgetProgress: View {
-    let slot: RotationSlot
+struct WidgetMapTitle: View {
+    let label: String
+    let map: MapEntry
+    let size: CGFloat
+    var alignment: HorizontalAlignment = .leading
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 3) {
+            Text(label).font(.system(size: 11, weight: .semibold)).kerning(0.6).opacity(0.84)
+            Text(map.name).font(.system(size: size, weight: .bold))
+        }
+    }
+}
+
+struct WidgetArtwork: View {
+    let map: MapEntry
+    var next: MapEntry?
+    var immersive = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let palette = Palette.forScheme(scheme)
-        VStack(spacing: 5) {
-            if #available(iOS 16.0, *) {
-                ProgressView(timerInterval: slot.start...slot.end, countsDown: false) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
+        let color = scheme == .dark ? Color.black : Palette.light.page
+        ZStack {
+            if let next, next != map {
+                // 两张图都保留中央主体，仅在卡片中间交叠的区域渐变。
+                GeometryReader { proxy in
+                    let width = proxy.size.width
+                    MapImage(resource: map.thumb)
+                        .frame(width: width * 0.6)
+                    MapImage(resource: next.thumb)
+                        .frame(width: width * 0.6)
+                        .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading,
+                                             endPoint: UnitPoint(x: 1.0 / 3.0, y: 0.5)))
+                        .offset(x: width * 0.4)
                 }
-                .progressViewStyle(.linear)
-                .tint(palette.accent)
-                .accessibilityHidden(true)
+            } else {
+                MapImage(resource: map.thumb)
             }
-            HStack {
-                Text(TimeFormat.clock.string(from: slot.start))
-                Spacer()
-                Text(TimeFormat.clock.string(from: slot.end))
-            }
-            .font(.system(size: 11, weight: .medium))
-            .monospacedDigit()
-            .foregroundStyle(palette.secondary)
+
+            LinearGradient(stops: [
+                .init(color: color.opacity(immersive ? 0.85 : 0.03), location: 0),
+                .init(color: color.opacity(immersive ? 0.55 : 0.09), location: 0.19),
+                .init(color: color.opacity(immersive ? 0.16 : 0.25), location: 0.32),
+                .init(color: color.opacity(scheme == .dark ? 0.60 : 0.76), location: 0.57),
+                .init(color: color.opacity(0.94), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
         }
-    }
-}
-
-struct MapThumbnail: View {
-    let map: MapEntry
-    var radius: CGFloat = 10
-
-    var body: some View {
-        MapImage(resource: map.thumb)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-}
-
-struct MapBadge: View {
-    let title: String
-    var active = false
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if active { Circle().fill(Palette.dark.accent).frame(width: 6, height: 6) }
-            Text(title).font(.system(size: 11, weight: .semibold))
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.black.opacity(0.6), in: Capsule())
+        .clipped()
+        .accessibilityHidden(true)
     }
 }

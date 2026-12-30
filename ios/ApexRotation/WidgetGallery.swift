@@ -65,8 +65,11 @@ struct WidgetGallery: View {
             .overlay {
                 RotationWidgetView(kind: kind, entry: entry)
                     .environment(\.colorScheme, widgetScheme)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: widgetScheme)
+                    .id(entry.current.start)
+                    .transition(.opacity)
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: widgetScheme)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: entry.current.start)
             .clipShape(outline)
             .overlay(outline.strokeBorder(palette.rule, lineWidth: 0.5))
             .shadow(color: .black.opacity(pageScheme == .dark ? 0.14 : 0.07), radius: 4, y: 2)

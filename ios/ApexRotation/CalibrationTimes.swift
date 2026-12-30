@@ -24,7 +24,6 @@ struct CalibrationTimes: View {
     @Binding var draft: CalibrationDraft
     @Binding var field: TimeField?
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var endMinutes: Binding<Int> {
         Binding(get: {
@@ -52,9 +51,7 @@ struct CalibrationTimes: View {
         return VStack(spacing: 0) {
             Divider()
             Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    field = expanded ? nil : item
-                }
+                field = expanded ? nil : item
             } label: {
                 HStack(spacing: 8) {
                     Text(item.rawValue).font(.body.weight(.medium))
@@ -74,15 +71,17 @@ struct CalibrationTimes: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if expanded {
-                TimeWheel(field: item, minutes: minutes)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 180)
-                    .clipped()
-                    .transition(.opacity)
-            }
+            // 保持原生滚轮的尺寸和实例不变，只动画外层的可见高度。
+            TimeWheel(field: item, minutes: minutes)
+                .frame(maxWidth: .infinity)
+                .frame(height: 180)
+                .transaction { $0.animation = nil }
+                .frame(height: expanded ? 180 : 0, alignment: .top)
+                .clipped()
+                .opacity(expanded ? 1 : 0)
+                .allowsHitTesting(expanded)
+                .accessibilityHidden(!expanded)
         }
-        .id(item)
     }
 }
 
@@ -104,7 +103,10 @@ struct TimeWheel: UIViewRepresentable {
 
     func updateUIView(_ wheel: UIPickerView, context: Context) {
         context.coordinator.source = self
-        wheel.overrideUserInterfaceStyle = context.environment.colorScheme == .dark ? .dark : .light
+        let style: UIUserInterfaceStyle = context.environment.colorScheme == .dark ? .dark : .light
+        if wheel.overrideUserInterfaceStyle != style { wheel.overrideUserInterfaceStyle = style }
+        guard context.coordinator.selection != minutes else { return }
+        context.coordinator.selection = minutes
         let rows = [minutes / 60, minutes % 60 / field.minuteStep]
         for column in rows.indices where wheel.selectedRow(inComponent: column) != rows[column] {
             wheel.selectRow(rows[column], inComponent: column, animated: false)
@@ -113,6 +115,7 @@ struct TimeWheel: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIPickerViewDataSource, UIPickerViewDelegate {
         var source: TimeWheel
+        var selection: Int?
 
         init(_ source: TimeWheel) { self.source = source }
 
@@ -137,6 +140,7 @@ struct TimeWheel: UIViewRepresentable {
             if source.field == .duration && hour == 0 && minute == 0 {
                 pickerView.selectRow(1, inComponent: 1, animated: true)
             }
+            selection = value
             source.minutes = value
         }
     }

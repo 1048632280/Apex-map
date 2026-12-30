@@ -132,6 +132,44 @@ final class WidgetPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testRepeatedTimeFieldChangesKeepWheelInstancesAndSelection() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = try XCTUnwrap(scene.windows.first(where: \.isKeyWindow))
+        let draft = CalibrationDraft(config: nil, now: .now)
+        func times(_ field: TimeField?) -> some View {
+            CalibrationTimes(draft: .constant(draft), field: .constant(field))
+                .frame(maxHeight: .infinity, alignment: .top)
+                .animation(.easeInOut(duration: 0.24), value: field)
+        }
+        let host = UIHostingController(rootView: times(nil))
+        let surface = try XCTUnwrap(host.view)
+        surface.frame = CGRect(x: 0, y: 0, width: 346, height: 410)
+        window.addSubview(surface)
+        defer { surface.removeFromSuperview() }
+
+        func wheels(in view: UIView) -> [UIPickerView] {
+            if let wheel = view as? UIPickerView { return [wheel] }
+            return view.subviews.flatMap { wheels(in: $0) }
+        }
+
+        surface.layoutIfNeeded()
+        let original = wheels(in: surface)
+        XCTAssertEqual(original.count, 2)
+        let duration = try XCTUnwrap(original.first { $0.numberOfRows(inComponent: 0) == 13 })
+        let sequence: [TimeField?] = [.duration, nil, .duration, .end, .duration, nil]
+        for field in sequence {
+            host.rootView = times(field)
+            surface.layoutIfNeeded()
+            try await Task.sleep(nanoseconds: 80_000_000)
+            let live = wheels(in: surface)
+            XCTAssertEqual(Set(live.map(ObjectIdentifier.init)), Set(original.map(ObjectIdentifier.init)))
+            XCTAssertEqual(duration.bounds.height, 180, accuracy: 1)
+            XCTAssertEqual(duration.selectedRow(inComponent: 0), 4)
+            XCTAssertEqual(duration.selectedRow(inComponent: 1), 6)
+        }
+    }
+
+    @MainActor
     func testExpandedTimeWheels() async throws {
         let now = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30,
                                                                           hour: 23, minute: 35)))
