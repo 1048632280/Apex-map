@@ -7,6 +7,8 @@ struct MapPicker: View {
     let choose: (MapEntry) -> Void
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let palette = Palette.forScheme(scheme)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
@@ -16,6 +18,8 @@ struct MapPicker: View {
                 Button { choose(map) } label: {
                     MapImage(resource: map.thumb)
                         .frame(height: 92)
+                        .saturation(position == nil ? 0.68 : 1)
+                        .overlay(Color.black.opacity(position == nil ? 0.40 : 0))
                         .overlay(LinearGradient(colors: [.black.opacity(0.07), .black.opacity(0.15), .black.opacity(0.86)],
                                                 startPoint: .top, endPoint: .bottom))
                         .overlay(alignment: .bottom) {
@@ -49,6 +53,8 @@ struct MapPicker: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .scaleEffect(position == nil && !reduceMotion ? 0.975 : 1)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: position)
                 .accessibilityLabel(map.name)
                 .accessibilityAddTraits(position == nil ? [] : .isSelected)
             }
@@ -100,7 +106,10 @@ struct SeasonEditor: View {
                     }
                 }
             }
-            Button("完成") { save(maps); dismiss() }
+            Button("完成") {
+                save(maps)
+                dismiss()
+            }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(maps.isEmpty)
                 .padding(.vertical, 12)
@@ -112,54 +121,28 @@ struct SeasonEditor: View {
     }
 }
 
-struct DurationEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
-    @State private var hours: Int
-    @State private var minutes: Int
-    let save: (Int) -> Void
+struct DurationPicker: View {
+    @Binding var seconds: Int
 
-    init(seconds: Int, save: @escaping (Int) -> Void) {
-        _hours = State(initialValue: seconds / 3600)
-        _minutes = State(initialValue: seconds / 60 % 60)
-        self.save = save
+    private var hours: Binding<Int> {
+        Binding(get: { seconds / 3600 }, set: { seconds = max(300, $0 * 3600 + seconds % 3600) })
+    }
+
+    private var minutes: Binding<Int> {
+        Binding(get: { seconds % 3600 / 60 }, set: { seconds = seconds / 3600 * 3600 + $0 * 60 })
     }
 
     var body: some View {
-        let palette = Palette.forScheme(scheme)
-        VStack(spacing: 0) {
-            SheetTitle(text: "每张地图时长")
-            HStack {
-                Picker("小时", selection: $hours) {
-                    ForEach(0...12, id: \.self) { Text("\($0) 小时") }
-                }
-                Picker("分钟", selection: $minutes) {
-                    ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { Text("\($0) 分") }
+        HStack(spacing: 0) {
+            Picker("小时", selection: hours) {
+                ForEach(0...12, id: \.self) { Text("\($0) 小时") }
+            }
+            Picker("分钟", selection: minutes) {
+                ForEach(Array(stride(from: seconds < 3600 ? 5 : 0, to: 60, by: 5)), id: \.self) {
+                    Text("\($0) 分")
                 }
             }
-            .pickerStyle(.wheel)
-            Button("完成") {
-                save(hours * 3600 + minutes * 60)
-                dismiss()
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(hours == 0 && minutes == 0)
-            .padding(.vertical, 12)
         }
-        .padding(.horizontal, 22)
-        .foregroundStyle(palette.ink)
-        .background(palette.panel.ignoresSafeArea())
-        .durationHeight()
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func durationHeight() -> some View {
-        if #available(iOS 16.0, *) {
-            presentationDetents([.height(370), .large])
-        } else {
-            self
-        }
+        .pickerStyle(.wheel)
     }
 }

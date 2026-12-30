@@ -14,7 +14,7 @@ struct WidgetStorage {
     }
 
     // 本地配置为唯一数据源。小组件只读共享副本，数据未变化时无需重建时间线。
-    func publish(_ config: RotationConfig?) throws -> Bool {
+    func publish(_ config: RotationConfig) throws -> Bool {
         let data = try SharedConfig.encode(config)
         if (try? Data(contentsOf: url)) == data { return false }
         try SharedConfig.write(data, to: url)
@@ -23,10 +23,7 @@ struct WidgetStorage {
 
     func read() -> Result<RotationConfig, WidgetIssue> {
         do {
-            guard let config = try SharedConfig.decode(Data(contentsOf: url)) else {
-                return .failure(.uncalibrated)
-            }
-            return .success(config)
+            return .success(try SharedConfig.decode(Data(contentsOf: url)))
         } catch CocoaError.fileReadNoSuchFile {
             return .failure(.uncalibrated)
         } catch {

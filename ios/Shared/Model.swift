@@ -115,14 +115,6 @@ enum RotationEngine {
         upcoming(at: now, config: config, count: 1).first
     }
 
-    // 包含当前地图，之后只取未来 24 小时内开始的场次。
-    static func day(at now: Date, config: RotationConfig) -> [RotationSlot] {
-        guard config.secondsPerMap > 0 else { return [] }
-        let count = 2 + 86400 / config.secondsPerMap
-        let end = now.addingTimeInterval(86400)
-        return upcoming(at: now, config: config, count: count).filter { $0.start < end }
-    }
-
     // 时间选择器只显示时分。午夜后的结束时间属于次日，保留最后一分钟的有效选择。
     static func nextSwitch(for time: Date, now: Date, calendar: Calendar = .current) -> Date? {
         let components = calendar.dateComponents([.hour, .minute], from: time)
@@ -150,9 +142,8 @@ enum RotationEngine {
 
     /// 结束时间是否落在当前槽位之内
     static func isPlausible(nextSwitchAt: Date, now: Date, secondsPerMap: Int) -> Bool {
-        let step = Double(max(1, secondsPerMap))
-        let start = nextSwitchAt.addingTimeInterval(-step)
-        return now >= start.addingTimeInterval(-1) && now < nextSwitchAt
+        let remaining = nextSwitchAt.timeIntervalSince(now)
+        return remaining > 0 && remaining <= Double(secondsPerMap)
     }
 }
 
@@ -175,11 +166,6 @@ enum TimeFormat {
         case 2: return "后天"
         default: return "\(calendar.component(.month, from: date))/\(calendar.component(.day, from: date))"
         }
-    }
-
-    static func range(_ start: Date, _ end: Date) -> String {
-        let prefix = Calendar.current.isDate(start, inSameDayAs: end) ? "" : "次日 "
-        return "\(clock.string(from: start)) – \(prefix)\(clock.string(from: end))"
     }
 
     static func countdown(_ interval: TimeInterval) -> String {

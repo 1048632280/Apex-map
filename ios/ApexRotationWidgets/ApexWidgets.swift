@@ -1,90 +1,39 @@
 import SwiftUI
 import WidgetKit
 
-// MARK: - 小组件
+private extension WidgetKind {
+    var configuration: some WidgetConfiguration {
+        StaticConfiguration(kind: rawValue, provider: RotationProvider()) { entry in
+            RotationWidgetView(kind: self, entry: entry)
+        }
+        .configurationDisplayName(name)
+        .contentMarginsDisabled()
+        .supportedFamilies([family])
+    }
+}
 
 struct SmallCurrentWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.smallCurrent
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemSmall])
-    }
+    var body: some WidgetConfiguration { WidgetKind.smallCurrent.configuration }
 }
 
 struct SmallCountdownWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.smallCountdown
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemSmall])
-    }
-}
-
-struct SmallNextWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.smallNext
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemSmall])
-    }
+    var body: some WidgetConfiguration { WidgetKind.smallCountdown.configuration }
 }
 
 struct MediumSplitWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.mediumSplit
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemMedium])
-    }
+    var body: some WidgetConfiguration { WidgetKind.mediumSplit.configuration }
 }
 
 struct MediumDualWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.mediumDual
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemMedium])
-    }
+    var body: some WidgetConfiguration { WidgetKind.mediumDual.configuration }
 }
 
 struct LargeListWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.largeList
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemLarge])
-    }
+    var body: some WidgetConfiguration { WidgetKind.largeList.configuration }
 }
 
 struct LargeOverlayWidget: Widget {
-    var body: some WidgetConfiguration {
-        let kind = WidgetKind.largeOverlay
-        return StaticConfiguration(kind: kind.rawValue, provider: RotationProvider()) { entry in
-            RotationWidgetView(kind: kind, entry: entry)
-        }
-        .configurationDisplayName(kind.name)
-        .contentMarginsDisabled()
-        .supportedFamilies([.systemLarge])
-    }
+    var body: some WidgetConfiguration { WidgetKind.largeOverlay.configuration }
 }
 
 @main
@@ -92,7 +41,6 @@ struct ApexWidgetsBundle: WidgetBundle {
     var body: some Widget {
         SmallCurrentWidget()
         SmallCountdownWidget()
-        SmallNextWidget()
         MediumSplitWidget()
         MediumDualWidget()
         LargeListWidget()

@@ -96,17 +96,34 @@ final class RotationEngineTests: XCTestCase {
         XCTAssertEqual(slot.progress(at: anchor.addingTimeInterval(1800)), 0.5, accuracy: 0.001)
     }
 
-    func testDayIncludesCurrentSlotAndExcludesUpperBoundary() {
+    func testEndTimeMustBeInCurrentSlot() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let schedule = config(anchor: now, seconds: 300)
-        let aligned = RotationEngine.day(at: now, config: schedule)
-        XCTAssertEqual(aligned.count, 288)
-        XCTAssertEqual(aligned.first?.start, now)
-        XCTAssertEqual(aligned.last?.end, now.addingTimeInterval(86400))
-        let later = RotationEngine.day(at: now.addingTimeInterval(1), config: schedule)
-        XCTAssertEqual(later.count, 289)
-        XCTAssertEqual(later.last?.start, now.addingTimeInterval(86400))
-        XCTAssertTrue(RotationEngine.day(at: now, config: config(anchor: now, seconds: 0)).isEmpty)
+        let duration = RotationConfig.defaultDuration
+        let last = now.addingTimeInterval(TimeInterval(duration))
+        XCTAssertTrue(RotationEngine.isPlausible(nextSwitchAt: last, now: now, secondsPerMap: duration))
+        XCTAssertFalse(RotationEngine.isPlausible(nextSwitchAt: now, now: now, secondsPerMap: duration))
+        XCTAssertFalse(RotationEngine.isPlausible(nextSwitchAt: last.addingTimeInterval(1),
+                                                   now: now, secondsPerMap: duration))
+    }
+
+    func testCalibrationDraftKeepsChosenEndAndValidatesDuration() throws {
+        let now = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12,
+                                                                         day: 30, hour: 16, minute: 47)))
+        var draft = CalibrationDraft(config: nil, now: now)
+        XCTAssertNil(draft.configuration(at: now))
+        draft.updateSeason(maps)
+        draft.current = .stormPoint
+        draft.end = now.addingTimeInterval(3600)
+        draft.duration = 1800
+        XCTAssertNil(draft.configuration(at: now))
+        draft.duration = 3600
+        let config = try XCTUnwrap(draft.configuration(at: now))
+        let slot = try XCTUnwrap(RotationEngine.slot(at: now, config: config))
+        XCTAssertEqual(slot.map, .stormPoint)
+        XCTAssertEqual(slot.end, draft.end)
+        draft.updateSeason([.district, .olympus])
+        XCTAssertNil(draft.current)
+        XCTAssertNil(draft.configuration(at: now))
     }
 
     func testNextSwitchAfterMidnight() throws {
@@ -118,7 +135,6 @@ final class RotationEngineTests: XCTestCase {
         XCTAssertEqual(RotationEngine.nextSwitch(for: time, now: now), midnight)
         XCTAssertEqual(TimeFormat.day(now, relativeTo: now), "今天")
         XCTAssertEqual(TimeFormat.day(midnight, relativeTo: now), "明天")
-        XCTAssertEqual(TimeFormat.range(now, midnight), "23:59 – 次日 00:00")
         XCTAssertEqual(TimeFormat.countdown(0.01), "00:00:01")
         XCTAssertEqual(TimeFormat.countdown(6156), "01:42:36")
     }

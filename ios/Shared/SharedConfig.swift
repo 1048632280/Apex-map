@@ -9,19 +9,19 @@ enum SharedConfig {
                                     appropriateFor: nil, create: true).appendingPathComponent("rotation.json")
     }
 
-    static func encode(_ config: RotationConfig?) throws -> Data {
-        if let config, !config.isValid { throw ConfigError.invalid }
+    static func encode(_ config: RotationConfig) throws -> Data {
+        guard config.isValid else { throw ConfigError.invalid }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(config)
     }
 
-    static func decode(_ data: Data) throws -> RotationConfig? {
+    static func decode(_ data: Data) throws -> RotationConfig {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let config = try decoder.decode(RotationConfig?.self, from: data)
-        if let config, !config.isValid { throw ConfigError.invalid }
+        let config = try decoder.decode(RotationConfig.self, from: data)
+        guard config.isValid else { throw ConfigError.invalid }
         return config
     }
 

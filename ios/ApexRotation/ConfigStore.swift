@@ -11,13 +11,12 @@ final class ConfigStore: ObservableObject {
         syncWidgets()
     }
 
-    @discardableResult
-    func save(_ value: RotationConfig?) -> Bool {
+    func save(_ value: RotationConfig) -> Bool {
         do {
             try SharedConfig.write(SharedConfig.encode(value), to: SharedConfig.localURL())
             config = value
             syncWidgets()
-            return true
+            return error == nil
         } catch {
             self.error = "无法保存配置"
             return false
@@ -25,7 +24,7 @@ final class ConfigStore: ObservableObject {
     }
 
     private func syncWidgets() {
-        guard let storage = AppGroups.resolve() else { return }
+        guard let config, let storage = AppGroups.resolve() else { return }
         do {
             if try storage.publish(config) {
                 WidgetCenter.shared.reloadAllTimelines()

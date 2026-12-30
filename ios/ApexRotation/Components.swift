@@ -1,25 +1,41 @@
 import SwiftUI
 
-struct CircleAction: View {
-    let icon: String
-    let title: String
-    let action: () -> Void
+struct CircleButtonStyle: ButtonStyle {
+    var onMap = false
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    func makeBody(configuration: Configuration) -> some View {
         let palette = Palette.forScheme(scheme)
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.ink)
-                .frame(width: 36, height: 36)
-                .background(palette.panel.opacity(0.83), in: Circle())
-                .overlay(Circle().stroke(palette.rule, lineWidth: 0.5))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(onMap ? Color.white : palette.ink)
+            .frame(width: 36, height: 36)
+            .background(onMap ? .black.opacity(0.34) : palette.fill, in: Circle())
+            .overlay(Circle().stroke(.white.opacity(onMap ? 0.22 : 0), lineWidth: 0.7))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+struct ThemeButton: View {
+    let toggle: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let dark = scheme == .dark
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { toggle() }
+        } label: {
+            ZStack {
+                Image(systemName: "sun.max").opacity(dark ? 1 : 0)
+                Image(systemName: "moon").opacity(dark ? 0 : 1)
+            }
+            .rotationEffect(.degrees(dark || reduceMotion ? 0 : 180))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: dark)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(dark ? "切换到浅色" : "切换到深色")
     }
 }
 
@@ -51,7 +67,9 @@ struct SheetTitle: View {
             .padding(.horizontal, 48)
             .frame(maxWidth: .infinity, minHeight: 60)
             .overlay(alignment: .trailing) {
-                CircleAction(icon: "xmark", title: "关闭") { dismiss() }
+                Button { dismiss() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(CircleButtonStyle())
+                    .accessibilityLabel("关闭")
             }
             .padding(.top, 8)
     }
@@ -105,8 +123,7 @@ struct TimelineRow: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .frame(height: typeSize.isAccessibilitySize ? 112 : compact ? 61 : 76)
-        .contentShape(Rectangle())
+        .frame(height: typeSize.isAccessibilitySize ? 112 : compact ? 59 : 68)
         .accessibilityElement(children: .combine)
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import XCTest
 @testable import ApexRotation
 
@@ -45,17 +46,24 @@ final class WidgetPresentationTests: XCTestCase {
     @MainActor
     func testAllWidgetStyles() async throws {
         guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
-        let entry = RotationEntry(date: .now, config: .sample)
-        XCTAssertEqual(WidgetKind.allCases.count, 7)
+        let now = Date()
+        let config = RotationConfig(maps: [.district, .stormPoint, .olympus],
+                                    secondsPerMap: RotationConfig.defaultDuration,
+                                    anchor: now.addingTimeInterval(-10044))
+        let entry = RotationEntry(date: now, config: config)
+        XCTAssertEqual(WidgetKind.allCases.map(\.family), [.systemSmall, .systemSmall, .systemMedium,
+                                                          .systemMedium, .systemLarge, .systemLarge])
         for kind in WidgetKind.allCases {
             let size: CGSize
-            switch kind {
-            case .smallCurrent, .smallCountdown, .smallNext: size = CGSize(width: 158, height: 158)
-            case .mediumSplit, .mediumDual: size = CGSize(width: 338, height: 158)
-            case .largeList, .largeOverlay: size = CGSize(width: 338, height: 354)
+            switch kind.family {
+            case .systemSmall: size = CGSize(width: 158, height: 158)
+            case .systemMedium: size = CGSize(width: 338, height: 158)
+            case .systemLarge: size = CGSize(width: 338, height: 354)
+            default: return XCTFail("未预期的组件尺寸")
             }
             let view = RotationWidgetView(kind: kind, entry: entry)
-            try render(view, size: size, name: kind.rawValue)
+            try render(view.environment(\.colorScheme, .dark), size: size, name: kind.rawValue + "-dark")
+            try render(view.environment(\.colorScheme, .light), size: size, name: kind.rawValue + "-light")
         }
     }
 
@@ -66,11 +74,27 @@ final class WidgetPresentationTests: XCTestCase {
                                                                              day: 30, hour: 14)))
         let config = RotationConfig(maps: [.district, .stormPoint, .olympus],
                                     secondsPerMap: RotationConfig.defaultDuration, anchor: start)
-        let view = Dashboard(config: config, now: start.addingTimeInterval(10044), open: { _ in }, toggleTheme: {})
+        let view = Dashboard(config: config, now: start.addingTimeInterval(10044), openSettings: {}, toggleTheme: {})
         let size = CGSize(width: 390, height: 763)
         try render(view.environment(\.colorScheme, .dark), size: size, name: "Home-dark")
         try render(view.environment(\.colorScheme, .light), size: size, name: "Home-light")
         try render(view.environment(\.colorScheme, .dark), size: CGSize(width: 375, height: 647), name: "Home-SE")
+    }
+
+    @MainActor
+    func testMapSelection() async throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("系统不支持 ImageRenderer") }
+        let maps = RotationConfig.sample.maps
+        let current = MapPicker(maps: maps, selected: [.district], numbered: false) { _ in }
+        let season = MapPicker(maps: MapEntry.allCases, selected: maps, numbered: true) { _ in }
+        let view = VStack(spacing: 20) {
+            current
+            season
+        }.padding(20)
+        try render(view.background(Palette.dark.panel).environment(\.colorScheme, .dark),
+                   size: CGSize(width: 390, height: 346), name: "MapPicker-dark")
+        try render(view.background(Palette.light.panel).environment(\.colorScheme, .light),
+                   size: CGSize(width: 390, height: 346), name: "MapPicker-light")
     }
 
     @available(iOS 16.0, *)

@@ -1,72 +1,98 @@
 import SwiftUI
 
+struct CalibrationDraft {
+    var maps: [MapEntry]
+    var current: MapEntry?
+    var end: Date
+    var duration: Int
+
+    init(config: RotationConfig?, now: Date) {
+        let slot = config.flatMap { RotationEngine.slot(at: now, config: $0) }
+        maps = config?.maps ?? MapEntry.allCases
+        current = slot?.map
+        duration = config?.secondsPerMap ?? RotationConfig.defaultDuration
+        end = slot?.end ?? now.addingTimeInterval(Double(duration))
+    }
+
+    mutating func updateSeason(_ selection: [MapEntry]) {
+        maps = selection
+        if let current, !maps.contains(current) { self.current = nil }
+    }
+
+    func configuration(at now: Date) -> RotationConfig? {
+        guard let current, let index = maps.firstIndex(of: current),
+              let date = RotationEngine.nextSwitch(for: end, now: now),
+              RotationEngine.isPlausible(nextSwitchAt: date, now: now, secondsPerMap: duration)
+        else { return nil }
+        let anchor = RotationEngine.anchor(currentMapIndex: index, nextSwitchAt: date, secondsPerMap: duration)
+        return RotationConfig(maps: maps, secondsPerMap: duration, anchor: anchor)
+    }
+}
+
 struct CalibrationView: View {
     @ObservedObject var store: ConfigStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
-    @State private var maps: [MapEntry]
-    @State private var current: MapEntry?
-    @State private var end: Date
-    @State private var duration: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var draft: CalibrationDraft
     @State private var editor: Editor?
-    @State private var confirmReset = false
-    @State private var copied = false
+    @State private var field: TimeField?
 
     private enum Editor: String, Identifiable {
-        case season, duration, widgets
+        case season, widgets
         var id: String { rawValue }
+    }
+
+    private enum TimeField: String {
+        case end = "本轮结束时间"
+        case duration = "每张地图时长"
     }
 
     private var palette: Palette { .forScheme(scheme) }
 
     init(store: ConfigStore) {
         self.store = store
-        let now = Date()
-        let slot = store.config.flatMap { RotationEngine.slot(at: now, config: $0) }
-        let seconds = store.config?.secondsPerMap ?? RotationConfig.defaultDuration
-        _maps = State(initialValue: store.config?.maps ?? MapEntry.allCases)
-        _current = State(initialValue: slot?.map)
-        _end = State(initialValue: slot?.end ?? now.addingTimeInterval(Double(seconds)))
-        _duration = State(initialValue: seconds)
+        _draft = State(initialValue: CalibrationDraft(config: store.config, now: .now))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             SheetTitle(text: "校准轮换")
-                .overlay(alignment: .leading) { dataMenu.padding(.top, 8) }
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("当前地图").font(.subheadline.weight(.medium)).foregroundStyle(palette.secondary)
-                        .padding(.vertical, 12)
-                    MapPicker(maps: maps, selected: current.map { [$0] } ?? [], numbered: false) {
-                        current = $0
-                    }
-                    .padding(.bottom, 20)
+            ScrollViewReader { scroll in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("当前地图").font(.subheadline.weight(.medium)).foregroundStyle(palette.secondary)
+                            .padding(.vertical, 12)
+                        MapPicker(maps: draft.maps, selected: draft.current.map { [$0] } ?? [], numbered: false) {
+                            draft.current = $0
+                            field = nil
+                        }
+                        .padding(.bottom, 20)
 
-                    Divider()
-                    HStack {
-                        Text("本轮结束时间").font(.body.weight(.medium))
-                        Spacer()
-                        DatePicker("结束时间", selection: $end, displayedComponents: .hourAndMinute)
-                            .labelsHidden()
-                            .environment(\.locale, Locale(identifier: "zh_CN"))
+                        timeRow(.end, value: TimeFormat.clock.string(from: draft.end))
+                        timeRow(.duration, value: TimeFormat.duration(seconds: draft.duration))
+                        row("赛季地图与顺序", value: "\(draft.maps.count) 张", editor: .season)
+                        row("桌面小组件", editor: .widgets)
                     }
-                    .frame(minHeight: 68)
-                    row("赛季地图与顺序", value: "\(maps.count) 张") { editor = .season }
-                    row("每张地图时长", value: TimeFormat.duration(seconds: duration)) { editor = .duration }
-                    row("桌面小组件", icon: "square.grid.2x2") { editor = .widgets }
+                }
+                .onChange(of: field) { value in
+                    guard let value else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                        scroll.scrollTo(value, anchor: .bottom)
+                    }
                 }
             }
             TimelineView(.everyMinute) { _ in
-                let valid = configuration(at: .now) != nil
-                if current != nil && !valid {
+                let valid = draft.configuration(at: .now) != nil
+                if draft.current != nil && !valid && field == nil {
                     Text("结束时间超出本轮时长").font(.footnote).foregroundStyle(.red)
                 }
                 Button("应用校准") {
-                    if let config = configuration(at: .now), store.save(config) { dismiss() }
+                    field = nil
+                    if let config = draft.configuration(at: .now), store.save(config) { dismiss() }
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(!valid)
+                .disabled(draft.current == nil || (!valid && field == nil))
                 .padding(.vertical, 12)
             }
         }
@@ -77,54 +103,65 @@ struct CalibrationView: View {
         .sheet(item: $editor) { page in
             switch page {
             case .season:
-                SeasonEditor(maps: maps) { selection in
-                    maps = selection
-                    if let current, !maps.contains(current) { self.current = nil }
-                }
-            case .duration:
-                DurationEditor(seconds: duration) { value in
-                    duration = value
-                    if let date = RotationEngine.nextSwitch(for: end, now: .now),
-                       !RotationEngine.isPlausible(nextSwitchAt: date, now: .now, secondsPerMap: value) {
-                        end = Date.now.addingTimeInterval(Double(value))
-                    }
-                }
+                SeasonEditor(maps: draft.maps) { draft.updateSeason($0) }
             case .widgets:
-                WidgetGallery(config: configuration(at: .now) ?? store.config)
-            }
-        }
-        .confirmationDialog("重置轮换", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("重置", role: .destructive) {
-                if store.save(nil) {
-                    maps = MapEntry.allCases
-                    current = nil
-                    duration = RotationConfig.defaultDuration
-                    end = Date.now.addingTimeInterval(Double(duration))
-                }
+                WidgetGallery(config: draft.configuration(at: .now) ?? store.config, scheme: scheme)
             }
         }
         .alert(store.error ?? "", isPresented: Binding(
             get: { store.error != nil }, set: { if !$0 { store.error = nil } }
         )) { Button("好") { store.error = nil } }
-        .calibrationHeight(expanded: maps.count > 3)
+        .calibrationHeight(expanded: draft.maps.count > 3)
     }
 
-    private func configuration(at now: Date) -> RotationConfig? {
-        guard let current, let index = maps.firstIndex(of: current),
-              let date = RotationEngine.nextSwitch(for: end, now: now),
-              RotationEngine.isPlausible(nextSwitchAt: date, now: now, secondsPerMap: duration)
-        else { return nil }
-        let anchor = RotationEngine.anchor(currentMapIndex: index, nextSwitchAt: date, secondsPerMap: duration)
-        return RotationConfig(maps: maps, secondsPerMap: duration, anchor: anchor)
+    private func timeRow(_ item: TimeField, value: String) -> some View {
+        let expanded = field == item
+        return VStack(spacing: 0) {
+            Divider()
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                    field = expanded ? nil : item
+                }
+            } label: {
+                HStack {
+                    Text(item.rawValue).font(.body.weight(.medium))
+                    Spacer()
+                    Text(value)
+                        .font(.headline).monospacedDigit()
+                        .foregroundStyle(expanded ? palette.accent : palette.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(expanded ? palette.accent.opacity(0.13) : palette.fill,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .frame(minHeight: 64)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if expanded {
+                switch item {
+                case .end:
+                    DatePicker("结束时间", selection: $draft.end, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .environment(\.locale, Locale(identifier: "zh_CN"))
+                        .frame(maxWidth: .infinity)
+                case .duration:
+                    DurationPicker(seconds: $draft.duration)
+                }
+            }
+        }
+        .id(item)
     }
 
-    private func row(_ title: String, value: String = "", icon: String? = nil,
-                     action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, value: String = "", editor: Editor) -> some View {
         VStack(spacing: 0) {
             Divider()
-            Button(action: action) {
+            Button {
+                field = nil
+                self.editor = editor
+            } label: {
                 HStack(spacing: 8) {
-                    if let icon { Image(systemName: icon) }
                     Text(title)
                     Spacer()
                     if !value.isEmpty { Text(value).font(.subheadline).foregroundStyle(palette.secondary) }
@@ -134,37 +171,6 @@ struct CalibrationView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        }
-    }
-
-    private var dataMenu: some View {
-        Menu {
-            Button("复制配置 JSON") {
-                if let config = store.config, let data = try? SharedConfig.encode(config) {
-                    UIPasteboard.general.string = String(decoding: data, as: UTF8.self)
-                    copied = true
-                }
-            }
-            .disabled(store.config == nil)
-            Button("从剪贴板导入") {
-                guard let text = UIPasteboard.general.string,
-                      let config = try? SharedConfig.decode(Data(text.utf8)) else {
-                    store.error = "配置无效"
-                    return
-                }
-                if store.save(config) { dismiss() }
-            }
-            Button("重置轮换", role: .destructive) { confirmReset = true }
-        } label: {
-            Image(systemName: copied ? "checkmark" : "ellipsis")
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("配置管理")
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            copied = false
         }
     }
 }

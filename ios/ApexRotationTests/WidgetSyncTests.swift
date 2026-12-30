@@ -49,7 +49,7 @@ final class WidgetSyncTests: XCTestCase {
         XCTAssertNil(AppGroups.signedGroups(in: image))
     }
 
-    func testPublishUpdateAndReset() throws {
+    func testPublishUpdateAndReadError() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let app = WidgetStorage(root: root)
@@ -63,8 +63,6 @@ final class WidgetSyncTests: XCTestCase {
         let updated = RotationConfig(maps: [.olympus, .district], secondsPerMap: 300, anchor: config.anchor)
         XCTAssertTrue(try app.publish(updated))
         XCTAssertEqual(try widget.read().get(), updated)
-        XCTAssertTrue(try app.publish(nil))
-        XCTAssertEqual(widget.read(), .failure(.uncalibrated))
         try Data("{}".utf8).write(to: root.appendingPathComponent("com.apexmap.rotation/rotation.json"))
         XCTAssertEqual(widget.read(), .failure(.unreadable))
     }
